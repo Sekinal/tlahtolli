@@ -16,6 +16,7 @@ data/raw/
 data/interim/
 data/processed/
 data/releases/
+data/ocr_traces/images/
 *.parquet
 *.arrow
 *.jsonl
