@@ -184,12 +184,17 @@ def _traditional_word_to_inali(word: str, *, keep_macrons: bool = False) -> str:
 
 
 def to_inali(text: str, *, keep_macrons: bool = False) -> str:
-    """Convert Traditional, ACK, or SEP Nahuatl text into canonical INALI."""
-    cleaned = normalize_text(text)
-    return _WORD_RE.sub(
-        lambda m: _traditional_word_to_inali(m.group(0), keep_macrons=keep_macrons),
-        cleaned,
-    )
+    """Convert Traditional, ACK, or SEP Nahuatl text into canonical INALI (idempotent)."""
+    current = normalize_text(text)
+    for _ in range(3):
+        converted = _WORD_RE.sub(
+            lambda m: _traditional_word_to_inali(m.group(0), keep_macrons=keep_macrons),
+            current,
+        )
+        if converted == current:
+            return converted
+        current = converted
+    return current
 
 
 def convert_orthography(

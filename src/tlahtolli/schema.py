@@ -48,6 +48,7 @@ class NahuatlVariant(StrEnum):
     NLV = "nlv"  # Orizaba Nahuatl
     NHX = "nhx"  # Isthmus-Mecayapan Nahuatl
     NHC = "nhc"  # Tabasco Nahuatl
+    NCL = "ncl"  # Michoacán Nahuatl
     UNKNOWN = "unknown"
 
 

@@ -32,6 +32,13 @@ from tlahtolli.ingest.historical import (
 )
 from tlahtolli.ingest.huggingface import HFColumnMapping, ingest_hf_dataset
 from tlahtolli.ingest.opus import ingest_opus_moses_zip, ingest_opus_xces
+from tlahtolli.ingest.research_corpora import (
+    ingest_americasnlp_train,
+    ingest_axolotl_dataframe,
+    ingest_crispin_tequitl_tsv,
+    ingest_ebible_parallel,
+    ingest_hablamos_nahuatl_parquet,
+)
 from tlahtolli.ingest.tatoeba import ingest_tatoeba_nahuatl, parse_tatoeba_sentence_payload
 from tlahtolli.ingest.ud_treebank import parse_conllu_treebank
 from tlahtolli.ingest.udhr import ingest_udhr_parallel
@@ -50,9 +57,14 @@ __all__ = [
     "extract_mx_constitution_es_articles",
     "extract_mx_constitution_nah_articles",
     "extract_pdf_pages",
+    "ingest_americasnlp_train",
+    "ingest_axolotl_dataframe",
     "ingest_cldf_wordlist",
     "ingest_common_voice_dir",
+    "ingest_crispin_tequitl_tsv",
+    "ingest_ebible_parallel",
     "ingest_escazu_mono",
+    "ingest_hablamos_nahuatl_parquet",
     "ingest_hf_dataset",
     "ingest_jsonl",
     "ingest_mx_constitution_mono",
