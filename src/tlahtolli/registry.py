@@ -131,6 +131,40 @@ CORPUS_REGISTRY: tuple[CorpusSource, ...] = (
         ),
     ),
     CorpusSource(
+        slug="ancient_nahuatl_poetry_1887",
+        name="Ancient Nahuatl Poetry — XXVII Ancient Mexican Poems & Vocabulary (Brinton 1887)",
+        tier=Tier.PARALLEL_SILVER,
+        default_variant=NahuatlVariant.NCI,
+        default_orthography=Orthography.TRADITIONAL,
+        domain=Domain.LITERARY,
+        license=SpdxLicense.PUBLIC_DOMAIN,
+        attribution=(
+            "Daniel G. Brinton (1887), Public Domain (Project Gutenberg #12219 / Archive.org)."
+        ),
+        url="https://archive.org/details/ancientnahuatlpo12219gut",
+        notes=(
+            "27 Classical Nahuatl poems with English translations plus vocabulary/etymologies; "
+            "Apache-2.0 safe."
+        ),
+    ),
+    CorpusSource(
+        slug="molina_1571_vocabulario",
+        name="Vocabulario en lengua castellana y mexicana (Fray Alonso de Molina, 1571)",
+        tier=Tier.LEXICAL_MORPH,
+        default_variant=NahuatlVariant.NCI,
+        default_orthography=Orthography.TRADITIONAL,
+        domain=Domain.DICTIONARY,
+        license=SpdxLicense.PUBLIC_DOMAIN,
+        attribution=(
+            "Fray Alonso de Molina (1571), Public Domain (Internet Archive vocabularioenlen00moli)."
+        ),
+        url="https://archive.org/details/vocabularioenlen00moli",
+        notes=(
+            "Foundational 16th-century Spanish<->Classical Nahuatl lexicon; VLM OCR traces "
+            "persisted in data/ocr_traces/molina_1571/ for future Nahuatl OCR training."
+        ),
+    ),
+    CorpusSource(
         slug="common_voice_ncx",
         name="Mozilla Common Voice Scripted Speech — Central Puebla Nahuatl (ncx)",
         tier=Tier.CPT_MONO,

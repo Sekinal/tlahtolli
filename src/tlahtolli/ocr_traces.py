@@ -16,6 +16,8 @@ from __future__ import annotations
 import hashlib
 import subprocess
 import tempfile
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -26,6 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from tlahtolli.schema import NahuatlVariant, Orthography, SpdxLicense
 
 OCR_PROMPT_VERSION = "nahuatl_ocr_v1"
+_TRACE_LOCK = threading.Lock()
 
 OCR_OUTPUT_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -90,21 +93,24 @@ class OcrTraceRecord(BaseModel):
     human_verified: bool = False
 
 
-def render_pdf_page_png(
+def render_pdf_page_image(
     pdf_path: Path,
     page_number: int,
     images_dir: Path,
     *,
-    dpi: int = 200,
+    dpi: int = 130,
+    image_format: str = "jpeg",
 ) -> tuple[Path, str]:
-    """Rasterize a single 1-indexed PDF page to a content-addressed PNG via `pdftoppm`."""
+    """Rasterize a 1-indexed PDF page to a content-addressed JPEG/PNG via `pdftoppm`."""
     images_dir.mkdir(parents=True, exist_ok=True)
+    flag = "-jpeg" if image_format == "jpeg" else "-png"
+    ext = "jpg" if image_format == "jpeg" else "png"
     with tempfile.TemporaryDirectory() as tmp_dir:
         prefix = Path(tmp_dir) / "page"
         subprocess.run(
             [
                 "pdftoppm",
-                "-png",
+                flag,
                 "-r",
                 str(dpi),
                 "-f",
@@ -118,23 +124,26 @@ def render_pdf_page_png(
             check=True,
             capture_output=True,
         )
-        raw_png = (Path(tmp_dir) / "page.png").read_bytes()
+        raw_img = (Path(tmp_dir) / f"page.{ext}").read_bytes()
 
-    sha256 = hashlib.sha256(raw_png).hexdigest()
-    final_path = images_dir / f"{pdf_path.stem}_p{page_number:04d}_{sha256[:12]}.png"
+    sha256 = hashlib.sha256(raw_img).hexdigest()
+    final_path = images_dir / f"{pdf_path.stem}_p{page_number:04d}_{sha256[:12]}.{ext}"
     if not final_path.exists():
-        final_path.write_bytes(raw_png)
+        final_path.write_bytes(raw_img)
     return final_path, sha256
 
 
+render_pdf_page_png = render_pdf_page_image
+
+
 def append_ocr_trace(trace: OcrTraceRecord, traces_jsonl: Path) -> None:
-    """Append a validated `OcrTraceRecord` atomically to a JSONL trace log."""
+    """Append a validated `OcrTraceRecord` atomically (thread-safe) to a JSONL trace log."""
     traces_jsonl.parent.mkdir(parents=True, exist_ok=True)
     if not trace.trace_id:
         key = f"{trace.image_sha256}|{trace.teacher_model}|{trace.prompt_version}"
         trace = trace.model_copy(update={"trace_id": hashlib.sha256(key.encode()).hexdigest()[:20]})
     line = orjson.dumps(trace.model_dump(mode="json"), option=orjson.OPT_SORT_KEYS)
-    with traces_jsonl.open("ab") as fh:
+    with _TRACE_LOCK, traces_jsonl.open("ab") as fh:
         fh.write(line + b"\n")
 
 
@@ -161,14 +170,19 @@ def run_codex_page_ocr(
     license_spdx: SpdxLicense,
     attribution: str = "",
     orthography: Orthography = Orthography.UNKNOWN,
-    dpi: int = 200,
+    dpi: int = 130,
+    image_format: str = "jpeg",
     model: str = "gpt-6.2-sol",
     reasoning_effort: str = "low",
+    timeout_seconds: int = 240,
+    max_retries: int = 1,
 ) -> OcrTraceRecord:
     """Render a scanned PDF page, OCR it via `codex exec -i`, and persist the trace."""
     images_dir = traces_root / "images"
     traces_jsonl = traces_root / "traces.jsonl"
-    image_path, image_sha = render_pdf_page_png(pdf_path, page_number, images_dir, dpi=dpi)
+    image_path, image_sha = render_pdf_page_image(
+        pdf_path, page_number, images_dir, dpi=dpi, image_format=image_format
+    )
 
     # Cache hit check: never re-OCR an identical (image_sha, model, prompt_version)
     expected_id = hashlib.sha256(f"{image_sha}|{model}|{OCR_PROMPT_VERSION}".encode()).hexdigest()[
@@ -188,47 +202,58 @@ def run_codex_page_ocr(
         "4. If colonial long-s (ſ) appears, transcribe as modern 's' and set "
         "`has_colonial_long_s=true`.\n"
         "5. Note any damaged or illegible spans in `uncertainty_notes`.\n"
+        "6. Answer directly from the image only; do NOT call tools or run shell commands.\n"
     )
 
-    with (
-        tempfile.NamedTemporaryFile(suffix=".schema.json", delete=False) as tmp_schema,
-        tempfile.NamedTemporaryFile(suffix=".json", delete=False) as tmp_out,
-    ):
+    with tempfile.NamedTemporaryFile(suffix=".schema.json", delete=False) as tmp_schema:
         schema_path = Path(tmp_schema.name)
-        out_path = Path(tmp_out.name)
         schema_path.write_bytes(orjson.dumps(OCR_OUTPUT_SCHEMA))
 
+    data: dict[str, Any] | None = None
+    last_err: Exception | None = None
     try:
-        subprocess.run(
-            [
-                "codex",
-                "exec",
-                "-m",
-                model,
-                "-c",
-                f'model_reasoning_effort="{reasoning_effort}"',
-                "--ephemeral",
-                "--skip-git-repo-check",
-                "--sandbox",
-                "read-only",
-                "-i",
-                str(image_path),
-                "--output-schema",
-                str(schema_path),
-                "-o",
-                str(out_path),
-                "-",
-            ],
-            input=prompt,
-            text=True,
-            capture_output=True,
-            check=True,
-            timeout=180,
-        )
-        data = orjson.loads(out_path.read_bytes())
+        for _attempt in range(max_retries + 1):
+            with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as tmp_out:
+                out_path = Path(tmp_out.name)
+            try:
+                subprocess.run(
+                    [
+                        "codex",
+                        "exec",
+                        "-m",
+                        model,
+                        "-c",
+                        f'model_reasoning_effort="{reasoning_effort}"',
+                        "--ephemeral",
+                        "--skip-git-repo-check",
+                        "--sandbox",
+                        "read-only",
+                        "-i",
+                        str(image_path),
+                        "--output-schema",
+                        str(schema_path),
+                        "-o",
+                        str(out_path),
+                        "-",
+                    ],
+                    input=prompt,
+                    text=True,
+                    capture_output=True,
+                    check=True,
+                    timeout=timeout_seconds,
+                )
+                data = orjson.loads(out_path.read_bytes())
+                break
+            except (subprocess.TimeoutExpired, subprocess.CalledProcessError, ValueError) as exc:
+                last_err = exc
+            finally:
+                out_path.unlink(missing_ok=True)
     finally:
         schema_path.unlink(missing_ok=True)
-        out_path.unlink(missing_ok=True)
+
+    if data is None:
+        msg = f"OCR failed for {pdf_path.name} p.{page_number}: {last_err}"
+        raise RuntimeError(msg) from last_err
 
     trace = OcrTraceRecord(
         trace_id=expected_id,
@@ -253,3 +278,51 @@ def run_codex_page_ocr(
     )
     append_ocr_trace(trace, traces_jsonl)
     return trace
+
+
+def run_codex_ocr_swarm(
+    pdf_path: Path,
+    page_numbers: list[int],
+    *,
+    traces_root: Path,
+    source: str,
+    variant: NahuatlVariant,
+    license_spdx: SpdxLicense,
+    attribution: str = "",
+    orthography: Orthography = Orthography.UNKNOWN,
+    dpi: int = 130,
+    image_format: str = "jpeg",
+    model: str = "gpt-6.2-sol",
+    reasoning_effort: str = "low",
+    max_workers: int = 3,
+    skip_failures: bool = True,
+) -> list[OcrTraceRecord]:
+    """Run parallel Codex VLM OCR workers across a list of PDF pages and record every trace."""
+    traces: list[OcrTraceRecord] = []
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        futures = {
+            pool.submit(
+                run_codex_page_ocr,
+                pdf_path,
+                pg,
+                traces_root=traces_root,
+                source=source,
+                variant=variant,
+                license_spdx=license_spdx,
+                attribution=attribution,
+                orthography=orthography,
+                dpi=dpi,
+                image_format=image_format,
+                model=model,
+                reasoning_effort=reasoning_effort,
+            ): pg
+            for pg in page_numbers
+        }
+        for fut in as_completed(futures):
+            try:
+                traces.append(fut.result())
+            except Exception:
+                if not skip_failures:
+                    raise
+    traces.sort(key=lambda t: t.page_number)
+    return traces

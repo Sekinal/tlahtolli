@@ -83,6 +83,8 @@ class ExtractionJob:
     reasoning_effort: str = "low"
     max_workers: int = 4
     min_confidence: str = "medium"
+    timeout_seconds: int = 240
+    max_retries: int = 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,7 +161,8 @@ def _build_prompt(chunk_text: str, ref_lang: LanguageCode) -> str:
         "4. Fix broken line-wrap hyphens and multi-column reading order cleanly.\n"
         "5. Skip page numbers, headers, tables of contents, bibliographies, and unmatched prose.\n"
         "6. If a copyright or license statement appears, copy it into `copyright_notice_found`.\n"
-        "7. Pair sentences or short coherent stanzas/paragraphs (1-3 sentences each).\n\n"
+        "7. Pair sentences or short coherent stanzas/paragraphs (1-3 sentences each).\n"
+        "8. Answer directly from SOURCE TEXT only; do NOT call tools or run shell commands.\n\n"
         "SOURCE TEXT:\n"
         f"{chunk_text}"
     )
@@ -188,48 +191,54 @@ def _run_codex_chunk(
 
     prompt = _build_prompt(chunk_text, job.ref_lang)
 
-    with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as tmp_out:
-        out_path = Path(tmp_out.name)
+    last_err: Exception | None = None
+    for _attempt in range(job.max_retries + 1):
+        with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as tmp_out:
+            out_path = Path(tmp_out.name)
+        try:
+            cmd = [
+                "codex",
+                "exec",
+                "-m",
+                job.model,
+                "-c",
+                f'model_reasoning_effort="{job.reasoning_effort}"',
+                "--ephemeral",
+                "--skip-git-repo-check",
+                "--sandbox",
+                "read-only",
+                "--output-schema",
+                str(schema_path),
+                "-o",
+                str(out_path),
+                "-",
+            ]
+            subprocess.run(
+                cmd,
+                input=prompt,
+                text=True,
+                capture_output=True,
+                check=True,
+                timeout=job.timeout_seconds,
+            )
+            raw = out_path.read_bytes()
+            data = orjson.loads(raw)
+            if cache_file:
+                cache_file.parent.mkdir(parents=True, exist_ok=True)
+                cache_file.write_bytes(raw)
+            return ChunkResult(
+                chunk_index=chunk_index,
+                copyright_notice_found=data.get("copyright_notice_found"),
+                pairs=list(data.get("pairs", [])),
+                cached=False,
+            )
+        except (subprocess.TimeoutExpired, subprocess.CalledProcessError, ValueError) as exc:
+            last_err = exc
+        finally:
+            out_path.unlink(missing_ok=True)
 
-    try:
-        cmd = [
-            "codex",
-            "exec",
-            "-m",
-            job.model,
-            "-c",
-            f'model_reasoning_effort="{job.reasoning_effort}"',
-            "--ephemeral",
-            "--skip-git-repo-check",
-            "--sandbox",
-            "read-only",
-            "--output-schema",
-            str(schema_path),
-            "-o",
-            str(out_path),
-            "-",
-        ]
-        subprocess.run(
-            cmd,
-            input=prompt,
-            text=True,
-            capture_output=True,
-            check=True,
-            timeout=180,
-        )
-        raw = out_path.read_bytes()
-        data = orjson.loads(raw)
-        if cache_file:
-            cache_file.parent.mkdir(parents=True, exist_ok=True)
-            cache_file.write_bytes(raw)
-        return ChunkResult(
-            chunk_index=chunk_index,
-            copyright_notice_found=data.get("copyright_notice_found"),
-            pairs=list(data.get("pairs", [])),
-            cached=False,
-        )
-    finally:
-        out_path.unlink(missing_ok=True)
+    msg = f"Chunk {chunk_index} failed after {job.max_retries + 1} attempts: {last_err}"
+    raise RuntimeError(msg) from last_err
 
 
 def run_extraction_swarm(
@@ -237,6 +246,7 @@ def run_extraction_swarm(
     job: ExtractionJob,
     *,
     cache_dir: Path | None = None,
+    skip_failures: bool = True,
 ) -> tuple[list[DatasetRecord], list[str]]:
     """Run parallel Codex GPT-6.2-Sol extraction workers and return records + copyright notes."""
     allowed_conf = {"high"} if job.min_confidence == "high" else {"high", "medium"}
@@ -252,7 +262,12 @@ def run_extraction_swarm(
                 pool.submit(_run_codex_chunk, idx, text, job, schema_path, cache_dir): idx
                 for idx, text in enumerate(chunks)
             }
-            results.extend(fut.result() for fut in as_completed(futures))
+            for fut in as_completed(futures):
+                try:
+                    results.append(fut.result())
+                except Exception:
+                    if not skip_failures:
+                        raise
     finally:
         schema_path.unlink(missing_ok=True)
 
