@@ -59,3 +59,46 @@ def test_ingest_crispin_and_americasnlp_stay_research_only(tmp_path: Path) -> No
     assert len(anlp) == 1
     assert anlp[0].allowed_in(ReleaseProfile.RESEARCH_ALL) is True
     assert anlp[0].allowed_in(ReleaseProfile.OPEN_SHARE_ALIKE) is False
+
+
+def test_ingest_americasnlp_extra_and_aulex_and_idiez_split(tmp_path: Path) -> None:
+    import zipfile
+
+    from tlahtolli.ingest.research_corpora import (
+        ingest_americasnlp_extra_tsv,
+        ingest_aulex_html_zip,
+        split_idiez_es_en,
+    )
+    from tlahtolli.schema import LanguageCode, ReleaseProfile, Tier
+
+    extra = tmp_path / "extra.tsv"
+    extra.write_text(
+        "Mexican_constitution \tArtículo primero\tAchtoui tlanauatilli\n",
+        encoding="utf-8",
+    )
+    extra_recs = ingest_americasnlp_extra_tsv(extra)
+    assert len(extra_recs) == 1
+    assert extra_recs[0].src_text == "Artículo primero"
+    assert extra_recs[0].tgt_text == "Achtoui tlanauatilli"
+    assert extra_recs[0].allowed_in(ReleaseProfile.APACHE2) is False
+
+    zpath = tmp_path / "aulex.zip"
+    with zipfile.ZipFile(zpath, "w") as zf:
+        zf.writestr(
+            "nah-es.htm",
+            (
+                "<p><span class=dict>atl:</span>"
+                "<span class=text> agua <span class=abre>s</span></span></p>\n"
+            ),
+        )
+    aulex_recs = ingest_aulex_html_zip(zpath)
+    assert len(aulex_recs) == 1
+    assert aulex_recs[0].tier == Tier.LEXICAL_MORPH
+    assert aulex_recs[0].src_lang == LanguageCode.ES
+    assert aulex_recs[0].src_text == "agua"
+    assert aulex_recs[0].tgt_text == "atl"
+    assert aulex_recs[0].morph_gloss == "pos=s"
+
+    es, en = split_idiez_es_en("calabaza.squash.")
+    assert es == "calabaza"
+    assert en == "squash"

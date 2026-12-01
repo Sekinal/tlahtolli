@@ -7,6 +7,7 @@ Supports:
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -307,4 +308,66 @@ def parse_brinton_anp_vocabulary(txt_path: Path) -> list[DatasetRecord]:
             )
         )
 
+    return records
+
+
+_WS_TEMPLATE_RE = re.compile(r"\{\{[^}]*\}\}")
+_WS_HTML_RE = re.compile(r"<[^>]+>")
+_WS_LINK_RE = re.compile(r"\[\[(?:[^|\]]*\|)?([^\]]+)\]\]")
+_WS_ITALIC_NOTE_RE = re.compile(r"^''.*''$")
+_WS_CATEGORY_RE = re.compile(r"\[\[Category:[^\]]+\]\]", re.IGNORECASE)
+
+
+def ingest_wikisource_pd_nahuatl(json_path: Path) -> list[DatasetRecord]:
+    """Ingest colonial Public-Domain Nahuatl primary texts fetched from multilingual Wikisource."""
+    pages: list[dict[str, str]] = json.loads(json_path.read_text(encoding="utf-8"))
+    records: list[DatasetRecord] = []
+    for page in pages:
+        title = str(page.get("title") or "").strip()
+        wikitext = str(page.get("wikitext") or "")
+        if not title or not wikitext:
+            continue
+        cleaned = _WS_CATEGORY_RE.sub("", wikitext)
+        cleaned = _WS_TEMPLATE_RE.sub("", cleaned)
+        cleaned = _WS_HTML_RE.sub("", cleaned)
+        cleaned = _WS_LINK_RE.sub(r"\1", cleaned)
+        cleaned = cleaned.replace("&nbsp;", " ")
+        # Drop editorial English/Spanish intro lines (italicized headers or breadcrumbs)
+        lines: list[str] = []
+        for raw_line in cleaned.splitlines():
+            s = raw_line.strip().lstrip(":")
+            if not s or _WS_ITALIC_NOTE_RE.match(s):
+                continue
+            if s.startswith("Nahuatl >") or "the following is" in s.lower():
+                continue
+            lines.append(s)
+        body = "\n".join(lines)
+        paragraphs = [
+            normalize_text(re.sub(r"\s+", " ", p)).strip()
+            for p in re.split(r"\n{2,}", body)
+            if len(p.strip()) >= 35
+        ]
+        # Fall back to single combined chunk if line-broken without blank lines
+        if not paragraphs and len(body.strip()) >= 35:
+            paragraphs = [normalize_text(re.sub(r"\s+", " ", body)).strip()]
+
+        slug = re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_")[:48] or "doc"
+        for idx, para in enumerate(paragraphs):
+            records.append(
+                DatasetRecord(
+                    doc_group=f"wikisource_pd_nci:{slug}_{idx // 4:02d}",
+                    tier=Tier.CPT_MONO,
+                    src_lang=LanguageCode.NAH,
+                    src_text=para,
+                    variant=NahuatlVariant.NCI,
+                    orthography=Orthography.TRADITIONAL,
+                    domain=Domain.HISTORICAL,
+                    source="classical_pd_codices",
+                    attribution=(
+                        f"Colonial Nahuatl Primary Document ({title}, 16th-18th c., "
+                        "Public Domain via multilingual Wikisource)."
+                    ),
+                    license=SpdxLicense.PUBLIC_DOMAIN,
+                )
+            )
     return records

@@ -112,3 +112,33 @@ def test_parse_brinton_vocabulary_handles_continuations_and_skips_see_refs(tmp_p
 
     acohuetzi = next(r for r in records if r.tgt_text == "acohuetzi")
     assert acohuetzi.src_text == "To console, to make glad"
+
+
+def test_ingest_wikisource_pd_nahuatl_strips_markup(tmp_path: Path) -> None:
+    import json
+
+    from tlahtolli.ingest.historical import ingest_wikisource_pd_nahuatl
+    from tlahtolli.schema import ReleaseProfile, SpdxLicense, Tier
+
+    sample = [
+        {
+            "title": "1610 petition by don Gerónimo Márquez",
+            "wikitext": (
+                "<small>{{nahuatl-page}}</small>\n\n"
+                "''The following is an editorial note.''\n\n"
+                "&nbsp; Nomahuitztlatocatzine mixpatzico onihualla in nehuatl "
+                "nicnotlacatl in nican ipan altepetl Cuauhnahuac.\n"
+                "[[Category:Nahuatl]]"
+            ),
+        }
+    ]
+    p = tmp_path / "ws.json"
+    p.write_text(json.dumps(sample), encoding="utf-8")
+
+    records = ingest_wikisource_pd_nahuatl(p)
+    assert len(records) == 1
+    assert records[0].tier == Tier.CPT_MONO
+    assert records[0].license == SpdxLicense.PUBLIC_DOMAIN
+    assert records[0].allowed_in(ReleaseProfile.APACHE2)
+    assert "Nomahuitztlatocatzine" in records[0].src_text
+    assert "editorial note" not in records[0].src_text

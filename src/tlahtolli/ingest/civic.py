@@ -187,19 +187,21 @@ def align_undrip_article_texts(
     ref_articles: list[str],
     *,
     ref_lang: LanguageCode,
+    variant: NahuatlVariant = NahuatlVariant.NHX,
+    source: str = "undrip_istmo_nhx",
+    attribution: str = (
+        "UN Declaration on the Rights of Indigenous Peoples (A/RES/61/295, Public Domain); "
+        "Isthmus-Mecayapan Nahuatl (nhx) translation by Otilio Valencia de la Cruz."
+    ),
 ) -> list[DatasetRecord]:
     """Deterministically align 1:1 UNDRIP Articles 1..46 (with clause-level splitting)."""
     if len(nhx_articles) != len(ref_articles):
         msg = (
-            f"UNDRIP article count mismatch: nhx={len(nhx_articles)} vs "
+            f"UNDRIP article count mismatch: nah={len(nhx_articles)} vs "
             f"{ref_lang.value}={len(ref_articles)}"
         )
         raise ValueError(msg)
 
-    attribution = (
-        "UN Declaration on the Rights of Indigenous Peoples (A/RES/61/295, Public Domain); "
-        "Isthmus-Mecayapan Nahuatl (nhx) translation by Otilio Valencia de la Cruz."
-    )
     records: list[DatasetRecord] = []
     for art_num, (nhx_body, ref_body) in enumerate(
         zip(nhx_articles, ref_articles, strict=True), start=1
@@ -216,20 +218,84 @@ def align_undrip_article_texts(
         for src_txt, tgt_txt in pairs:
             records.append(
                 DatasetRecord(
-                    doc_group=f"undrip_istmo_nhx:art_{art_num:02d}",
+                    doc_group=f"{source}:art_{art_num:02d}",
                     tier=Tier.PARALLEL_SILVER,
                     src_lang=ref_lang,
                     tgt_lang=LanguageCode.NAH,
                     src_text=src_txt,
                     tgt_text=tgt_txt,
-                    variant=NahuatlVariant.NHX,
+                    variant=variant,
                     orthography=Orthography.UNKNOWN,
                     domain=Domain.CIVIC,
-                    source="undrip_istmo_nhx",
+                    source=source,
                     attribution=attribution,
                     license=SpdxLicense.PUBLIC_DOMAIN,
                 )
             )
+    return records
+
+
+def ingest_undrip_huasteca_trilingual(
+    nch_pdf: Path,
+    *,
+    es_pdf: Path | None = None,
+    en_pdf: Path | None = None,
+) -> list[DatasetRecord]:
+    """Ingest UNDRIP Articles 1..46 in Central Huasteca Nahuatl (`nch`) <-> ES / EN.
+
+    Extracts pages 15..30 of `undrip_huasteca_nhe.pdf` (Huasteca Hidalguense `nch`)
+    strictly covering statutory Articles 1-46 while excluding the editorial prologue (pp. 1-14)
+    and trailing notes (pp. 31-39).
+    """
+    nch_raw = subprocess.run(
+        ["pdftotext", "-f", "15", "-l", "30", str(nch_pdf), "-"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    nch_articles = _extract_undrip_articles(nch_raw, _UNDRIP_ES_HEADER_RE)
+    attribution = (
+        "UN Declaration on the Rights of Indigenous Peoples (A/RES/61/295, Public Domain); "
+        "Huasteca Hidalguense Nahuatl (nch) official statutory translation (LFDA Art. 14 VIII)."
+    )
+
+    records: list[DatasetRecord] = []
+    if es_pdf is not None:
+        es_raw = subprocess.run(
+            ["pdftotext", str(es_pdf), "-"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        es_articles = _extract_undrip_articles(es_raw, _UNDRIP_ES_HEADER_RE)
+        records.extend(
+            align_undrip_article_texts(
+                nch_articles,
+                es_articles,
+                ref_lang=LanguageCode.ES,
+                variant=NahuatlVariant.NCH,
+                source="undrip_huasteca_nch",
+                attribution=attribution,
+            )
+        )
+    if en_pdf is not None:
+        en_raw = subprocess.run(
+            ["pdftotext", str(en_pdf), "-"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        en_articles = _extract_undrip_articles(en_raw, _UNDRIP_EN_HEADER_RE)
+        records.extend(
+            align_undrip_article_texts(
+                nch_articles,
+                en_articles,
+                ref_lang=LanguageCode.EN,
+                variant=NahuatlVariant.NCH,
+                source="undrip_huasteca_nch",
+                attribution=attribution,
+            )
+        )
     return records
 
 

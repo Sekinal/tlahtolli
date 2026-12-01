@@ -49,12 +49,15 @@ def parse_conllu_treebank(
     license_spdx: SpdxLicense = SpdxLicense.CC_BY_SA_4_0,
     domain: Domain = Domain.CONVERSATIONAL,
     orthography: Orthography = Orthography.UNKNOWN,
+    prefer_norm: bool = False,
 ) -> list[DatasetRecord]:
     """Parse a UD `.conllu` file into parallel/mono records with morphological glosses.
 
     - Sentences with `# text[spa] = ...` emit `ES -> NAH` `Tier.PARALLEL_SILVER` records.
     - Sentences with `# text[eng] = ...` emit `EN -> NAH` `Tier.PARALLEL_SILVER` records.
     - Sentences without translations emit `NAH` `Tier.CPT_MONO` records.
+    - When `prefer_norm=True` (e.g. Florentine Codex `FloCo`), uses `# text[norm] = ...`
+      when present, falling back to `# text = ...`.
     - Every record carries the full token-level lemma/UPOS/morphological features in `morph_gloss`.
     """
     raw = conllu_path.read_text(encoding="utf-8")
@@ -64,6 +67,7 @@ def parse_conllu_treebank(
     for blk_idx, block in enumerate(blocks):
         sent_id = f"s{blk_idx:05d}"
         nah_text = ""
+        nah_norm = ""
         es_text = ""
         en_text = ""
         tokens: list[tuple[str, str, str, str]] = []
@@ -75,6 +79,8 @@ def parse_conllu_treebank(
                     sent_id = meta.split("=", 1)[1].strip()
                 elif meta.startswith("text ="):
                     nah_text = normalize_text(meta.split("=", 1)[1].strip())
+                elif meta.startswith("text[norm] ="):
+                    nah_norm = normalize_text(meta.split("=", 1)[1].strip())
                 elif meta.startswith(("text[spa] =", "text_es =", "translation_es =")):
                     es_text = normalize_text(meta.split("=", 1)[1].strip())
                 elif meta.startswith(("text[eng] =", "text_en =", "translation_en =")):
@@ -84,7 +90,8 @@ def parse_conllu_treebank(
                 if len(cols) >= 6 and "-" not in cols[0] and "." not in cols[0]:
                     tokens.append((cols[1], cols[2], cols[3], cols[5]))
 
-        if not nah_text:
+        chosen_nah = nah_norm if (prefer_norm and nah_norm) else nah_text
+        if not chosen_nah:
             continue
 
         # Group by document prefix before ':' in sent_id (e.g. 'ALIMG:998' -> 'ALIMG')
@@ -101,7 +108,7 @@ def parse_conllu_treebank(
                     src_lang=LanguageCode.ES,
                     tgt_lang=LanguageCode.NAH,
                     src_text=es_text,
-                    tgt_text=nah_text,
+                    tgt_text=chosen_nah,
                     variant=variant,
                     orthography=orthography,
                     domain=domain,
@@ -121,7 +128,7 @@ def parse_conllu_treebank(
                     src_lang=LanguageCode.EN,
                     tgt_lang=LanguageCode.NAH,
                     src_text=en_text,
-                    tgt_text=nah_text,
+                    tgt_text=chosen_nah,
                     variant=variant,
                     orthography=orthography,
                     domain=domain,
@@ -139,7 +146,7 @@ def parse_conllu_treebank(
                     doc_group=doc_group,
                     tier=Tier.CPT_MONO,
                     src_lang=LanguageCode.NAH,
-                    src_text=nah_text,
+                    src_text=chosen_nah,
                     variant=variant,
                     orthography=orthography,
                     domain=domain,

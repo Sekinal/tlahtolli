@@ -49,3 +49,27 @@ def test_parse_conllu_treebank_extracts_parallel_and_morph_gloss(tmp_path: Path)
     assert mono.tier == Tier.CPT_MONO
     assert mono.src_text == "Kuali etok!"
     assert mono.doc_group == "ud_nhi_mesotree:mono"
+
+
+def test_parse_conllu_treebank_prefer_norm_uses_normalized_floco_text(tmp_path: Path) -> None:
+    sample = """# sent_id = Book_12:1
+# text = Injc matlactetl omume amoxtli, itechpa tlatoa.
+# text[norm] = Inic matlactetl omome amoxtli, itechpa tlatoa.
+1\tInjc\tinic\tSCONJ\t_\t_\t_\t_\t_\tNorm=Inic
+2\tamoxtli\tamoxtli\tNOUN\t_\tState=Abs\t_\t_\t_\t_
+"""
+    p = tmp_path / "floco.conllu"
+    p.write_text(sample, encoding="utf-8")
+
+    recs = parse_conllu_treebank(
+        p,
+        source="ud_nci_floco",
+        variant=NahuatlVariant.NCI,
+        attribution="FloCo (research only)",
+        license_spdx=SpdxLicense.UNKNOWN,
+        prefer_norm=True,
+    )
+    assert len(recs) == 1
+    assert recs[0].src_text == "Inic matlactetl omome amoxtli, itechpa tlatoa."
+    assert recs[0].allowed_in(ReleaseProfile.OPEN_SHARE_ALIKE) is False
+    assert recs[0].allowed_in(ReleaseProfile.RESEARCH_ALL) is True

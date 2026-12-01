@@ -218,6 +218,54 @@ CORPUS_REGISTRY: tuple[CorpusSource, ...] = (
         notes="Multi-dialect CLDF lexicon covering nci, ncj, nhx, nhg, nhc; Apache-2.0 safe.",
     ),
     CorpusSource(
+        slug="lexibank_utoaztecan",
+        name="Lexibank Uto-Aztecan Nahuan Subset (nci/nhg/azz, CC-BY-4.0)",
+        tier=Tier.LEXICAL_MORPH,
+        default_variant=NahuatlVariant.UNKNOWN,
+        default_orthography=Orthography.UNKNOWN,
+        domain=Domain.DICTIONARY,
+        license=SpdxLicense.CC_BY_4_0,
+        attribution="Greenhill et al. (2023) Uto-Aztecan CLDF via Lexibank (CC-BY-4.0).",
+        url="https://github.com/lexibank/utoaztecan",
+        notes="Nahuan subset (nci, nhg, azz) from Uto-Aztecan CLDF; Apache-2.0 safe.",
+    ),
+    CorpusSource(
+        slug="google_smol_gatitos_nhe",
+        name="Google Research SMOL / GATITOS Eastern Huasteca Nahuatl Lexicon (CC-BY-4.0)",
+        tier=Tier.LEXICAL_MORPH,
+        default_variant=NahuatlVariant.NHE,
+        default_orthography=Orthography.SEP,
+        domain=Domain.DICTIONARY,
+        license=SpdxLicense.CC_BY_4_0,
+        attribution=(
+            "Google Research SMOL / GATITOS (Jones et al., 2023; Caswell et al., 2025; CC-BY-4.0)."
+        ),
+        url="https://huggingface.co/datasets/google/smol",
+        hf_dataset_id="google/smol",
+        notes=(
+            "High-coverage human-curated EN <-> nhe bilingual lexicon (~7k pairs); "
+            "CC-BY-4.0, Apache-2.0 safe."
+        ),
+    ),
+    CorpusSource(
+        slug="undrip_huasteca_nch",
+        name="UN Declaration on the Rights of Indigenous Peoples — Huasteca Hidalguense (nch)",
+        tier=Tier.PARALLEL_SILVER,
+        default_variant=NahuatlVariant.NCH,
+        default_orthography=Orthography.SEP,
+        domain=Domain.CIVIC,
+        license=SpdxLicense.PUBLIC_DOMAIN,
+        attribution=(
+            "UN Declaration on the Rights of Indigenous Peoples (A/RES/61/295, Public Domain); "
+            "Huasteca Hidalguense Nahuatl (nch) official statutory translation (LFDA Art. 14 VIII)."
+        ),
+        url="https://dili.inpi.gob.mx/wp-content/uploads/2022/04/declaracion_onu_pueblos_indigenas_nahuatl_huasteca.pdf",
+        notes=(
+            "1:1 aligned Articles 1-46 (nch <-> es/en; editorial prologue pp. 1-14 excluded); "
+            "Apache-2.0 safe."
+        ),
+    ),
+    CorpusSource(
         slug="opus_translatewiki",
         name="OPUS translatewiki Software Localization (nah <-> es/en, CC-BY-3.0)",
         tier=Tier.PARALLEL_SILVER,
@@ -452,6 +500,67 @@ CORPUS_REGISTRY: tuple[CorpusSource, ...] = (
         notes=(
             "Most translations carry CC-BY-NC-ND or copyrighted terms -> research_only by default. "
             "Only specific verified CC-BY / Public Domain editions may be promoted."
+        ),
+    ),
+    CorpusSource(
+        slug="openslr92_highland_puebla_eaf",
+        name="OpenSLR #92 Sierra Nororiental de Puebla Spoken ELAN Corpus (azz <-> es)",
+        tier=Tier.PARALLEL_SILVER,
+        default_variant=NahuatlVariant.AZZ,
+        default_orthography=Orthography.SEP,
+        domain=Domain.CONVERSATIONAL,
+        license=SpdxLicense.CC_BY_NC_SA_4_0,
+        attribution=(
+            "Jonathan D. Amith & Native Speaker Collaborators (OpenSLR #92, CC-BY-NC-SA 3.0)."
+        ),
+        url="https://www.openslr.org/92/",
+        notes=(
+            "~41k authentic spoken ethnobotanical/conversational azz <-> es pairs from 275 ELAN "
+            ".eaf transcripts; CC-BY-NC-SA -> research_all only."
+        ),
+    ),
+    CorpusSource(
+        slug="ud_nci_floco",
+        name="Florentine Codex (Sahagún 1577) Morphologically Analyzed CoNLL-U (nci)",
+        tier=Tier.CPT_MONO,
+        default_variant=NahuatlVariant.NCI,
+        default_orthography=Orthography.TRADITIONAL,
+        domain=Domain.HISTORICAL,
+        license=SpdxLicense.UNKNOWN,
+        attribution=(
+            "Francis Tyers et al., UD_Classical_Nahuatl-FloCo (Books 1-12; research only)."
+        ),
+        url="https://github.com/ftyers/UD_Classical_Nahuatl-FloCo",
+        notes=(
+            "12 books (~9.1k sentences, ~317k tokens) with normalized Classical Nahuatl and "
+            "token-level morphological glosses; hosted in not-to-release -> research_all only."
+        ),
+    ),
+    CorpusSource(
+        slug="aulex_dict_es_nah",
+        name="Aulex Diccionario Náhuatl-Español (research only)",
+        tier=Tier.LEXICAL_MORPH,
+        default_variant=NahuatlVariant.UNKNOWN,
+        default_orthography=Orthography.SEP,
+        domain=Domain.DICTIONARY,
+        license=SpdxLicense.UNKNOWN,
+        attribution="Aulex Diccionario Náhuatl-Español (aulex.ohui.net; research only).",
+        url="https://github.com/abcsds/nahuatl",
+        notes="Bidirectional Spanish <-> Nahuatl lexicon dump; no explicit SPDX -> research_all.",
+    ),
+    CorpusSource(
+        slug="idiez_warsaw_nahuatl_books",
+        name="IDIEZ / University of Warsaw Contemporary Nahuatl Dictionaries & Books",
+        tier=Tier.CPT_MONO,
+        default_variant=NahuatlVariant.NHE,
+        default_orthography=Orthography.ACK,
+        domain=Domain.LITERARY,
+        license=SpdxLicense.UNKNOWN,
+        attribution="© IDIEZ / University of Warsaw (research only; never redistributed).",
+        url="https://idiez.org.mx/",
+        notes=(
+            "Contemporary native-authored literature and Chicontepec dictionaries across "
+            "nhe, ngu, and nhn; strictly quarantined to local research_all."
         ),
     ),
 )
