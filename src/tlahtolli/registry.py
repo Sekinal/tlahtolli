@@ -230,6 +230,21 @@ CORPUS_REGISTRY: tuple[CorpusSource, ...] = (
         notes="Nahuan subset (nci, nhg, azz) from Uto-Aztecan CLDF; Apache-2.0 safe.",
     ),
     CorpusSource(
+        slug="lexibank_ids_azz",
+        name="Intercontinental Dictionary Series — Sierra de Zacapoaxtla Nahuatl (azz, CC-BY-4.0)",
+        tier=Tier.LEXICAL_MORPH,
+        default_variant=NahuatlVariant.AZZ,
+        default_orthography=Orthography.UNKNOWN,
+        domain=Domain.DICTIONARY,
+        license=SpdxLicense.CC_BY_4_0,
+        attribution=(
+            "Intercontinental Dictionary Series (IDS) — Sierra de Zacapoaxtla Nahuatl "
+            "(Key & Key; CC-BY-4.0)."
+        ),
+        url="https://github.com/intercontinental-dictionary-series/ids",
+        notes="1,418 morphologically segmented azz concepts in CLDF format; Apache-2.0 safe.",
+    ),
+    CorpusSource(
         slug="google_smol_gatitos_nhe",
         name="Google Research SMOL / GATITOS Eastern Huasteca Nahuatl Lexicon (CC-BY-4.0)",
         tier=Tier.LEXICAL_MORPH,
