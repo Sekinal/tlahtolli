@@ -41,6 +41,7 @@ class NahuatlVariant(StrEnum):
     NPL = "npl"  # Southeastern Puebla Nahuatl
     NHG = "nhg"  # Tetelcingo Nahuatl
     NHM = "nhm"  # Morelos Nahuatl
+    NHN = "nhn"  # Central Nahuatl
     NHY = "nhy"  # Northern Oaxaca Nahuatl
     NLN = "nln"  # Durango Nahuatl
     NHQ = "nhq"  # Huaxcaleca Nahuatl

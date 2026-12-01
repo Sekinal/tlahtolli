@@ -65,6 +65,27 @@ def test_cross_orthography_dedup_keeps_higher_tier() -> None:
     assert res.exact_dropped == 1
 
 
+def test_trilingual_pairs_sharing_nahuatl_are_both_preserved() -> None:
+    es_rec = _make_parallel(
+        "Todos los seres humanos nacen libres e iguales en dignidad y derechos.",
+        "Nochi tlakamej uan siuamej kipiaj manoj kuali tlakatisej ipan tlaltikpak.",
+    )
+    en_rec = DatasetRecord(
+        doc_group="doc:1",
+        tier=Tier.PARALLEL_SILVER,
+        src_lang=LanguageCode.EN,
+        tgt_lang=LanguageCode.NAH,
+        src_text="All human beings are born free and equal in dignity and rights.",
+        tgt_text="Nochi tlakamej uan siuamej kipiaj manoj kuali tlakatisej ipan tlaltikpak.",
+        variant=NahuatlVariant.NHN,
+        source="udhr_un_nhn",
+        license=SpdxLicense.PUBLIC_DOMAIN,
+    )
+    res = deduplicate_records([es_rec, en_rec], enable_near_dedup=True)
+    assert len(res.kept) == 2
+    assert res.near_dropped == 0
+
+
 def test_quality_gate_rejects_spanish_copy_paste() -> None:
     bad = enrich_record(
         _make_parallel(

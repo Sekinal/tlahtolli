@@ -219,7 +219,7 @@ def dedup_key(text: str) -> str:
     # Fold SEP `ku`+vowel / `u`+vowel glides and dialectal `ll`~`l` gemination
     inali = re.sub(r"ku(?=[aeio])", "kw", inali)
     inali = re.sub(r"(?<![k])u(?=[aeio])", "w", inali)
-    inali = inali.replace("ll", "l")
+    inali = re.sub(r"l{2,}", "l", inali)
     # Strip punctuation and normalize spacing
     alnum = re.sub(r"[^a-z0-9\s]", " ", inali)
     return _WHITESPACE_RE.sub(" ", alnum).strip()

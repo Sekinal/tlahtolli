@@ -75,6 +75,62 @@ CORPUS_REGISTRY: tuple[CorpusSource, ...] = (
         notes="Strictly held-out evaluation split; never used for training or tuning.",
     ),
     CorpusSource(
+        slug="udhr_un_nhn",
+        name="UN Universal Declaration of Human Rights — Central Nahuatl (nhn <-> es/en)",
+        tier=Tier.PARALLEL_SILVER,
+        default_variant=NahuatlVariant.NHN,
+        default_orthography=Orthography.SEP,
+        domain=Domain.CIVIC,
+        license=SpdxLicense.PUBLIC_DOMAIN,
+        attribution="UN OHCHR (UDHR Public Domain text via unicode-org/udhr)",
+        url="https://github.com/unicode-org/udhr",
+        notes="Clean 1:1 article-aligned trilingual (nhn/es/en) civic corpus; Apache-2.0 safe.",
+    ),
+    CorpusSource(
+        slug="mx_constitucion_nah_2010",
+        name="Constitución Política de los Estados Unidos Mexicanos en Náhuatl (Senado 2010)",
+        tier=Tier.PARALLEL_SILVER,
+        default_variant=NahuatlVariant.NHE,
+        default_orthography=Orthography.TRADITIONAL,
+        domain=Domain.CIVIC,
+        license=SpdxLicense.PUBLIC_DOMAIN,
+        attribution=(
+            "Senado de la República (2010); Natalio Hernández Hernández & Zósimo Hernández "
+            "Ramírez. Official statutory translation (LFDA Art. 14 VIII, Public Domain)."
+        ),
+        url="https://dili.inpi.gob.mx/wp-content/uploads/2022/04/constitucion_politca_estados_unidos_mexicanos_nahuatl.pdf",
+        notes="Statutory articles 1-136 only (prefaces pp. 1-14 excluded); Apache-2.0 safe.",
+    ),
+    CorpusSource(
+        slug="escazu_agreement_nah",
+        name="Acuerdo Regional de Escazú (Versión en Náhuatl, INPI)",
+        tier=Tier.CPT_MONO,
+        default_variant=NahuatlVariant.AZZ,
+        default_orthography=Orthography.SEP,
+        domain=Domain.CIVIC,
+        license=SpdxLicense.PUBLIC_DOMAIN,
+        attribution="Acuerdo Regional de Escazú (INPI; LFDA Art. 14 VIII, Public Domain).",
+        url="https://dili.inpi.gob.mx/wp-content/uploads/2022/06/nahuatl-acuerdo-de-escazu-inpi.pdf",
+        notes="Official international treaty text in Puebla/Sierra Nahuatl; Apache-2.0 safe.",
+    ),
+    CorpusSource(
+        slug="rig_veda_americanus_1890",
+        name="Rig Veda Americanus — Sacred Songs of the Ancient Mexicans (Brinton 1890)",
+        tier=Tier.PARALLEL_SILVER,
+        default_variant=NahuatlVariant.NCI,
+        default_orthography=Orthography.TRADITIONAL,
+        domain=Domain.HISTORICAL,
+        license=SpdxLicense.PUBLIC_DOMAIN,
+        attribution=(
+            "Daniel G. Brinton (1890), Public Domain (Project Gutenberg #14993 / Archive.org)."
+        ),
+        url="https://archive.org/details/rigvedaamericanu00brin",
+        notes=(
+            "Classical Nahuatl hymns with Nahuatl glosses and English translations; "
+            "Apache-2.0 safe."
+        ),
+    ),
+    CorpusSource(
         slug="common_voice_ncx",
         name="Mozilla Common Voice Scripted Speech — Central Puebla Nahuatl (ncx)",
         tier=Tier.CPT_MONO,

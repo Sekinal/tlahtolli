@@ -185,7 +185,9 @@ def deduplicate_records(
     if not enable_near_dedup:
         return DeduplicationResult(kept=after_exact, exact_dropped=exact_dropped, near_dropped=0)
 
-    lsh = MinHashLSH(threshold=jaccard_threshold, num_perm=num_perm)
+    # Partition LSH buckets by language direction so trilingual pairs (e.g., es<->nhn
+    # and en<->nhn sharing the same Nahuatl sentence) are never dropped against each other.
+    lsh_by_pair: dict[tuple[str, str], MinHashLSH] = {}
     kept: list[DatasetRecord] = []
     near_dropped = 0
 
@@ -194,6 +196,11 @@ def deduplicate_records(
         if len(nah_key) < min_near_dedup_chars:
             kept.append(rec)
             continue
+        pair_key = (rec.src_lang.value, rec.tgt_lang.value if rec.tgt_lang else "")
+        lsh = lsh_by_pair.get(pair_key)
+        if lsh is None:
+            lsh = MinHashLSH(threshold=jaccard_threshold, num_perm=num_perm)
+            lsh_by_pair[pair_key] = lsh
         mh = _make_minhash(nah_key, num_perm=num_perm)
         if lsh.query(mh):
             near_dropped += 1
