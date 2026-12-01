@@ -21,6 +21,28 @@ from tlahtolli.schema import (
 
 _TOKEN_RE = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿĀāĒēĪīŌō]+")
 _LOWER_ILLEGAL_NATIVE_RE = re.compile(r"\b[a-zà-öø-ÿāēīō]*[bdfgrv][a-zà-öø-ÿāēīō]*\b")
+_CONTROL_OR_REPLACEMENT_RE = re.compile(r"[\ufffd\x00-\x08\x0b\x0c\x0e-\x1f]")
+_OCR_GARBLE_SYMBOL_RE = re.compile(r"[£¢¬¤¥]")
+_OCR_GARBLE_PATTERN_RE = re.compile(
+    r"(?:"
+    r"(?<!\w)[<(\[]j[aeiouáéíóú]"  # Abbyy scan cedilla ç -> <j / (j / [j
+    r"|\]os\b"  # Abbyy scan 'los' -> ']os'
+    r"|IIII"  # 4+ consecutive capital I scan-line artifacts
+    r"|[A-Za-zÀ-ÖØ-öø-ÿĀāĒēĪīŌō]{3,}\d{1,3}[a-zà-öø-ÿāēīō]{3,}"  # Glued footnote superscripts
+    r"|\b9[aeo][a-z]{1,}"  # Abbyy scan cedilla ç -> 9 (e.g. '9an', '9enca')
+    r"|\(\s*:\s*\)"  # Garbled glyph like '(:)'
+    r")"
+)
+
+
+def has_ocr_garble(text: str) -> bool:
+    """Return True if text contains high-confidence legacy OCR corruption markers."""
+    if _CONTROL_OR_REPLACEMENT_RE.search(text):
+        return True
+    if _OCR_GARBLE_SYMBOL_RE.search(text):
+        return True
+    return bool(_OCR_GARBLE_PATTERN_RE.search(text))
+
 
 _TIER_PRIORITY: dict[Tier, int] = {
     Tier.EVAL_HOLDOUT: 5,
@@ -49,6 +71,7 @@ class QualityFilterConfig:
     lexical_min_char_ratio: float = 0.03
     lexical_max_char_ratio: float = 8.0
     max_spanish_overlap: float = 0.70
+    reject_ocr_garble: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,6 +143,11 @@ def passes_quality_gate(
     min_chars = cfg.min_lexical_nah_chars if is_lexical else cfg.min_nah_chars
     nah_len = len(record.nahuatl_text)
     if nah_len < min_chars or nah_len > cfg.max_nah_chars:
+        return False
+    if cfg.reject_ocr_garble and (
+        has_ocr_garble(record.src_text)
+        or (record.tgt_text is not None and has_ocr_garble(record.tgt_text))
+    ):
         return False
     if record.quality.human_verified:
         return True

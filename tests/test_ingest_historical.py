@@ -5,8 +5,11 @@ from __future__ import annotations
 from pathlib import Path
 
 from tlahtolli.ingest.historical import (
+    parse_arenas_1728_ocr_traces,
     parse_brinton_anp_vocabulary,
+    parse_brinton_rig_veda_glossary,
     parse_molina_ocr_trace,
+    parse_simeon_1885_ocr_traces,
 )
 from tlahtolli.ocr_traces import OcrTraceRecord
 from tlahtolli.quality import enrich_record, passes_quality_gate
@@ -142,3 +145,69 @@ def test_ingest_wikisource_pd_nahuatl_strips_markup(tmp_path: Path) -> None:
     assert records[0].allowed_in(ReleaseProfile.APACHE2)
     assert "Nomahuitztlatocatzine" in records[0].src_text
     assert "editorial note" not in records[0].src_text
+
+
+def test_parse_brinton_rig_veda_and_simeon_1885_pd(tmp_path: Path) -> None:
+    rva_txt = tmp_path / "rva.txt"
+    rva_txt.write_text(
+        "GLOSSARY.\n\nAcatl, III, 5. Reed, cane.\nAmo, _adv._, no, not, negative.\nINDEX.\n",
+        encoding="utf-8",
+    )
+    rva_recs = parse_brinton_rig_veda_glossary(rva_txt)
+    assert len(rva_recs) == 2
+    assert rva_recs[0].tgt_text == "acatl"
+    assert rva_recs[0].src_text == "Reed, cane"
+    assert rva_recs[0].license == SpdxLicense.PUBLIC_DOMAIN
+
+    sim_trace = OcrTraceRecord(
+        source="simeon_1885_dictionnaire_pd",
+        source_pdf="simeon_1885_dictionnaire.pdf",
+        page_number=92,
+        dpi=130,
+        image_relpath="images/p0092.jpg",
+        image_sha256="c" * 64,
+        teacher_model="gpt-6.2-sol",
+        raw_markdown=(
+            "6 DICTIONNAIRE DE LA LANGUE NAHUATL.\n\n"
+            "**ACAMAPILLI**, s. Roseau, baguette. RR. *acatl, mapilli*.\n\n"
+            "**AACANA**, p. ᴏᴀᴀᴄᴀɴ, fréq. de ᴀᴄᴀɴᴀ : vanner, nettoyer.\n"
+        ),
+    )
+    sim_recs = parse_simeon_1885_ocr_traces([sim_trace])
+    assert len(sim_recs) == 2
+    assert sim_recs[0].src_lang == LanguageCode.FR
+    assert sim_recs[0].tgt_text == "acamapilli"
+    assert sim_recs[0].morph_gloss == "pos=s. | roots=acatl, mapilli"
+    assert "oaacan" in sim_recs[1].src_text
+    assert sim_recs[0].license == SpdxLicense.PUBLIC_DOMAIN
+
+    arenas_p1 = OcrTraceRecord(
+        source="arenas_1611_vocabulario_manual_pd",
+        source_pdf="arenas_1728_vocabulario_manual.pdf",
+        page_number=30,
+        dpi=130,
+        image_relpath="images/p0030.jpg",
+        image_sha256="d" * 64,
+        teacher_model="gpt-6.2-sol",
+        raw_markdown=(
+            "| donde estuvistes- | campa oancatca |\n| diez mil- | çenxiquipilli macui-<br>li |"
+        ),
+    )
+    arenas_p2 = OcrTraceRecord(
+        source="arenas_1611_vocabulario_manual_pd",
+        source_pdf="arenas_1728_vocabulario_manual.pdf",
+        page_number=125,
+        dpi=130,
+        image_relpath="images/p0125.jpg",
+        image_sha256="e" * 64,
+        teacher_model="gpt-6.2-sol",
+        raw_markdown="| AHMO ximo-<br>mauhti | No tengas miedo |",
+    )
+    ar_recs = parse_arenas_1728_ocr_traces([arenas_p1, arenas_p2])
+    assert len(ar_recs) == 3
+    assert ar_recs[0].src_text == "donde estuvistes"
+    assert ar_recs[0].tgt_text == "campa oancatca"
+    assert ar_recs[1].tgt_text == "çenxiquipilli macuili"
+    assert ar_recs[2].src_text == "No tengas miedo"
+    assert ar_recs[2].tgt_text == "AHMO ximomauhti"
+    assert ar_recs[2].license == SpdxLicense.PUBLIC_DOMAIN

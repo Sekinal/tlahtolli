@@ -7,6 +7,7 @@ from tlahtolli.orthography import dedup_key
 from tlahtolli.quality import (
     deduplicate_records,
     enrich_record,
+    has_ocr_garble,
     passes_quality_gate,
     split_by_doc_group,
 )
@@ -95,6 +96,22 @@ def test_quality_gate_rejects_spanish_copy_paste() -> None:
     )
     assert bad.quality.spanish_overlap_ratio == 1.0
     assert passes_quality_gate(bad) is False
+
+
+def test_has_ocr_garble_flags_scan_noise_and_allows_clean_nahuatl() -> None:
+    assert has_ocr_garble("In £anio tlacatl <janio quitoa") is True
+    assert has_ocr_garble("In 9an oncan conittoa12contenehua") is True
+    assert has_ocr_garble("En ]os campos IIII de milpa") is True
+    assert has_ocr_garble("Nikan\ufffd tlakatl") is True
+    assert has_ocr_garble("Mā ximopanoltītzino, çan cualtzin in tlahtōlli Ꞌihuan īxtli.") is False
+    assert has_ocr_garble("Article 12: Nochi tlakamej uan siuamej (2024).") is False
+
+    bad_rec = enrich_record(_make_parallel("Los hombres dicen", "In £anio tlacatl quitoa"))
+    assert passes_quality_gate(bad_rec) is False
+    clean_rec = enrich_record(
+        _make_parallel("Los hombres hablan bien", "In tlakamej kuali tlahtōaj")
+    )
+    assert passes_quality_gate(clean_rec) is True
 
 
 @given(

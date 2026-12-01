@@ -24,6 +24,7 @@ class LanguageCode(StrEnum):
     NAH = "nah"
     ES = "es"
     EN = "en"
+    FR = "fr"
 
 
 class NahuatlVariant(StrEnum):

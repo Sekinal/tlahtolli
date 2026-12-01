@@ -177,7 +177,8 @@ def _extract_undrip_articles(raw_text: str, header_re: re.Pattern[str]) -> list[
     for idx, match in enumerate(matches):
         start = match.end()
         end = matches[idx + 1].start() if idx + 1 < len(matches) else len(joined)
-        body = normalize_text(re.sub(r"\s+", " ", joined[start:end])).strip()
+        cleaned = re.sub(r"[\ufffd\x00-\x08\x0b\x0e-\x1f]+", " ", joined[start:end])
+        body = normalize_text(re.sub(r"\s+", " ", cleaned)).strip()
         articles.append(body)
     return articles
 

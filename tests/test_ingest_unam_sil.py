@@ -4,12 +4,18 @@ from __future__ import annotations
 
 from tlahtolli.ingest.unam_sil import (
     extract_numbered_blocks,
+    parse_brockway_interlinear_ocr_traces,
+    parse_generic_book_ocr_traces,
+    parse_numbered_bilingual_ocr_traces,
     parse_thouvenot_text,
     parse_wolgemuth_mecayapan_text,
 )
+from tlahtolli.ocr_traces import OcrTraceRecord
 from tlahtolli.schema import (
+    Domain,
     LanguageCode,
     NahuatlVariant,
+    Orthography,
     ReleaseProfile,
     SpdxLicense,
     Tier,
@@ -68,3 +74,77 @@ DR © 2022. Universidad Nacional Autónoma de México
     blocks = dict(extract_numbered_blocks(page))
     assert set(blocks.keys()) == {33, 34}
     assert blocks[33].startswith("Ye yiman")
+
+
+def _dummy_trace(pdf: str, page: int, md: str) -> OcrTraceRecord:
+    return OcrTraceRecord(
+        trace_id=f"t{page:04d}",
+        source="test_ocr",
+        source_pdf=pdf,
+        page_number=page,
+        dpi=130,
+        image_relpath=f"images/p{page}.jpg",
+        image_sha256="a" * 64,
+        teacher_model="gpt-6.2-sol",
+        raw_markdown=md,
+    )
+
+
+def test_parse_numbered_bilingual_ocr_traces_aligns_multipage_fables() -> None:
+    t1 = _dummy_trace(
+        "esopo.pdf",
+        10,
+        "INSTITUTO DE INVESTIGACIONES HISTÓRICAS\n\n"
+        "### 4. Acuetzpali yhuan coyotl\n"
+        "Centlamantli acuetzpali mochihua yn ompa Egipto, atlan nemi [f. 180r] cenca temahmauhti.",
+    )
+    t2 = _dummy_trace(
+        "esopo.pdf",
+        39,
+        "### 4. *El cocodrilo y el coyote*\n"
+        "Hay una clase de lagarto que vive en el agua de Egipto y es muy espantoso en su aspecto.",
+    )
+    recs = parse_numbered_bilingual_ocr_traces(
+        [t1, t2],
+        source="unam_esopo",
+        variant=NahuatlVariant.NCI,
+        attribution="Test",
+    )
+    assert len(recs) == 1
+    assert recs[0].src_lang == LanguageCode.ES
+    assert "lagarto" in recs[0].src_text
+    assert "Centlamantli acuetzpali" in (recs[0].tgt_text or "")
+    assert "[f. 180r]" not in (recs[0].tgt_text or "")
+
+
+def test_parse_brockway_and_generic_ocr_traces() -> None:
+    tb = _dummy_trace(
+        "brockway.pdf",
+        16,
+        "ni-k-piy-a\u2003tlen\u2003ni-ya-s\u2003mostla\u2003\u2003\u2003*I have to go tomorrow.*\n"
+        "*I-it-have-PRES what I-go-FUT tomorrow*\n\n"
+        "| nian akin ki-mati kani ya-s<br>*not:even who it-know where go-FUT* "
+        "| *No one knows where he will go.* |",
+    )
+    brecs = parse_brockway_interlinear_ocr_traces([tb])
+    assert len(brecs) == 2
+    assert brecs[0].tgt_text == "nikpiya tlen niyas mostla"
+    assert brecs[0].src_text == "I have to go tomorrow."
+    assert brecs[0].variant == NahuatlVariant.NCJ
+
+    tg = _dummy_trace(
+        "michoacan.pdf",
+        16,
+        "| Panpadios totolita kuajmatilizli | Gracias gallinita de todo corazón |\n\n"
+        "In uiltopal palane kapa unka kuikaluiltika pan se layua itech in altepetl uan tlakamej.",
+    )
+    grecs = parse_generic_book_ocr_traces(
+        [tg],
+        source="inpi_michoacan_ncl",
+        variant=NahuatlVariant.NCL,
+        attribution="Test",
+        domain=Domain.LITERARY,
+        orthography=Orthography.UNKNOWN,
+    )
+    assert any(r.tier == Tier.PARALLEL_SILVER for r in grecs)
+    assert any(r.tier == Tier.CPT_MONO for r in grecs)

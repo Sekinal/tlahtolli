@@ -32,6 +32,18 @@ BRINTON_ANP_ATTRIBUTION = (
     "Daniel G. Brinton (1887), Ancient Nahuatl Poetry, "
     "Public Domain (Project Gutenberg #12219 / Archive.org)."
 )
+BRINTON_RVA_ATTRIBUTION = (
+    "Daniel G. Brinton (1890), Rig Veda Americanus: Sacred Songs of the Ancient Mexicans, "
+    "Public Domain (Project Gutenberg #14993 / Archive.org)."
+)
+SIMEON_1885_ATTRIBUTION = (
+    "Rémi Siméon (1885), Dictionnaire de la langue nahuatl ou mexicaine, "
+    "Public Domain (Internet Archive dictionnairedela00sime)."
+)
+ARENAS_1611_ATTRIBUTION = (
+    "Pedro de Arenas (1611 / 1728 ed.), Vocabulario manual de las lenguas castellana y mexicana, "
+    "Public Domain (Internet Archive vocabulariomanua02aren)."
+)
 
 _MOLINA_HEADER_RE = re.compile(
     r"^(?:#+\s*)?[A-ZÇÑ]\s+ANTE\s+[A-Z,\s]+(?:\d+)?\.?$",
@@ -207,9 +219,18 @@ def _parse_molina_part1_entry(line: str) -> tuple[str, str, str | None] | None:
     return spanish, nahuatl, None
 
 
+def _read_text_utf8_or_cp1252(txt_path: Path) -> str:
+    """Read text preferring UTF-8, falling back to CP1252/Latin-1 for legacy Gutenberg texts."""
+    raw_bytes = txt_path.read_bytes()
+    try:
+        return raw_bytes.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw_bytes.decode("cp1252")
+
+
 def extract_brinton_anp_poems_chunks(txt_path: Path, *, max_chars: int = 6_000) -> list[str]:
     """Extract the 27 bilingual poems section of Brinton (1887) and chunk cleanly."""
-    raw = txt_path.read_text(encoding="utf-8", errors="replace")
+    raw = _read_text_utf8_or_cp1252(txt_path)
     start = raw.find("I.\n\n_CUICAPEUHCAYOTL._")
     if start == -1:
         msg = f"Could not locate Poem I start marker in {txt_path}"
@@ -243,7 +264,7 @@ def _unwrap_indented_lines(raw_text: str) -> list[str]:
 
 def parse_brinton_anp_vocabulary(txt_path: Path) -> list[DatasetRecord]:
     """Deterministically parse Brinton's (1887) *Ancient Nahuatl Poetry* vocabulary section."""
-    raw = txt_path.read_text(encoding="utf-8", errors="replace")
+    raw = _read_text_utf8_or_cp1252(txt_path)
     start = raw.find("\nVOCABULARY.\n", 100_000)
     if start == -1:
         msg = f"Could not locate VOCABULARY section in {txt_path}"
@@ -308,6 +329,213 @@ def parse_brinton_anp_vocabulary(txt_path: Path) -> list[DatasetRecord]:
             )
         )
 
+    return records
+
+
+_RVA_ENTRY_RE = re.compile(
+    r"^(?P<head>[A-Za-zÀ-ÖØ-öø-ÿ'-]+(?:\s+[a-zà-öø-ÿ'-]+){0,2}),\s*"
+    r"(?:(?:[IVXLCDM]+,\s*\d[\d,\s;]*\.?\s*)|(?:_(?P<pos>[^_]+)_,?\s*))*"
+    r"(?P<gloss>.+)$"
+)
+
+
+def parse_brinton_rig_veda_glossary(txt_path: Path) -> list[DatasetRecord]:
+    """Deterministically parse Brinton's (1890) *Rig Veda Americanus* Public-Domain glossary."""
+    raw = _read_text_utf8_or_cp1252(txt_path)
+    start = raw.find("GLOSSARY.")
+    if start == -1:
+        msg = f"Could not locate GLOSSARY section in {txt_path}"
+        raise ValueError(msg)
+    end = raw.find("INDEX.", start)
+    if end == -1:
+        end = raw.find("End of the Project Gutenberg", start)
+    if end == -1:
+        end = len(raw)
+
+    body = raw[start + len("GLOSSARY.") : end]
+    entries = _unwrap_indented_lines(body)
+    records: list[DatasetRecord] = []
+    seen: set[tuple[str, str]] = set()
+    for entry in entries:
+        clean = normalize_text(entry).strip()
+        if len(clean) < 6 or re.fullmatch(r"[A-Z]", clean):
+            continue
+        m = _RVA_ENTRY_RE.match(clean)
+        if not m:
+            continue
+        head = m.group("head").strip().lower()
+        gloss = m.group("gloss").replace("_", "").strip(" .;")
+        gloss = re.sub(r"^(?:[IVXLCDM]+,\s*\d[\d,\s;]*\.?\s*)+", "", gloss).strip(" .;")
+        if len(head) < 2 or len(gloss) < 3:
+            continue
+        if re.match(r"^See\s+", gloss, flags=re.IGNORECASE):
+            continue
+        key = (gloss.lower(), head)
+        if key in seen:
+            continue
+        seen.add(key)
+        pos = (m.group("pos") or "").strip().strip(".")
+        records.append(
+            DatasetRecord(
+                doc_group=f"brinton_rva_glossary:{head[0]}",
+                tier=Tier.LEXICAL_MORPH,
+                src_lang=LanguageCode.EN,
+                tgt_lang=LanguageCode.NAH,
+                src_text=gloss[:320],
+                tgt_text=head,
+                variant=NahuatlVariant.NCI,
+                orthography=Orthography.TRADITIONAL,
+                domain=Domain.DICTIONARY,
+                source="brinton_rig_veda_1890",
+                attribution=BRINTON_RVA_ATTRIBUTION,
+                license=SpdxLicense.PUBLIC_DOMAIN,
+                morph_gloss=f"pos={pos}" if pos else None,
+            )
+        )
+    return records
+
+
+_SIMEON_ENTRY_RE = re.compile(
+    r"^(?:\*\*)?(?P<head>[A-ZÀ-ÖØ-ÝÇÑ][A-ZÀ-ÖØ-ÝÇÑ\-\s']{1,42}?)(?:\*\*)?,\s*"
+    r"(?P<pos>(?:s\.|v\.\s*[anr]\.|v\.|adj\.|adv\.|prep\.|prép\.|conj\.|interj\.|pron\.|"
+    r"part\.|num\.|n\.|p\.|imp\.|fig\.)(?:\s*(?:a\.|n\.|r\.|v\.|d\.|poss\.|p\.|imp\.|pl\.))*)\s+"
+    r"(?P<body>.+)$"
+)
+_SIMEON_ROOTS_RE = re.compile(r"\bR{1,2}\.\s*\*?([^.*\n]+)\*?\.?")
+_SMALL_CAPS_TRANS = str.maketrans(
+    "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡʏᴢ",
+    "abcdefghijklmnopqrstuvwyz",
+)
+
+
+def parse_simeon_1885_ocr_traces(traces: list[OcrTraceRecord]) -> list[DatasetRecord]:
+    """Parse Rémi Siméon (1885) *Dictionnaire* VLM OCR traces into `FR -> NCI` lexical records."""
+    records: list[DatasetRecord] = []
+    seen: set[tuple[str, str]] = set()
+    ordered = sorted(traces, key=lambda t: (t.source_pdf, t.page_number))
+
+    # Concatenate pages so entries wrapping across column/page boundaries stay intact
+    blocks: list[tuple[int, str]] = []
+    for tr in ordered:
+        raw = tr.corrected_markdown or tr.raw_markdown
+        if not raw or raw.strip() == "[blank]":
+            continue
+        for para in re.split(r"\n{2,}", raw):
+            s = re.sub(r"\s+", " ", para).strip()
+            if not s or "DICTIONNAIRE DE LA LANGUE" in s.upper():
+                continue
+            if _SIMEON_ENTRY_RE.match(s):
+                blocks.append((tr.page_number, s))
+            elif blocks and not s.isdigit() and len(s) > 4:
+                pg, prev = blocks[-1]
+                blocks[-1] = (pg, f"{prev} {s}")
+
+    for page_num, entry in blocks:
+        m = _SIMEON_ENTRY_RE.match(entry)
+        if not m:
+            continue
+        head_raw = normalize_text(m.group("head")).strip().lower()
+        pos_raw = re.sub(r"\s+", " ", m.group("pos")).strip()
+        body_raw = m.group("body").strip()
+        if len(head_raw) < 2 or body_raw.lower().startswith(("v. ", "voy.")):
+            continue
+
+        morph_parts = [f"pos={pos_raw}"]
+        roots_m = _SIMEON_ROOTS_RE.search(body_raw)
+        if roots_m:
+            roots = roots_m.group(1).replace("*", "").strip(" .;:")
+            if roots:
+                morph_parts.append(f"roots={roots[:120]}")
+            body_raw = _SIMEON_ROOTS_RE.sub("", body_raw)
+
+        gloss = normalize_text(
+            re.sub(r"\s+", " ", body_raw.translate(_SMALL_CAPS_TRANS).replace("*", ""))
+        ).strip(" .;:")
+        if len(gloss) < 3 or gloss.lower() == head_raw:
+            continue
+        key = (gloss[:120].lower(), head_raw)
+        if key in seen:
+            continue
+        seen.add(key)
+
+        records.append(
+            DatasetRecord(
+                doc_group=f"simeon_1885_nci:{head_raw[0]}_{page_num // 20:02d}",
+                tier=Tier.LEXICAL_MORPH,
+                src_lang=LanguageCode.FR,
+                tgt_lang=LanguageCode.NAH,
+                src_text=gloss[:420],
+                tgt_text=head_raw,
+                variant=NahuatlVariant.NCI,
+                orthography=Orthography.TRADITIONAL,
+                domain=Domain.DICTIONARY,
+                source="simeon_1885_dictionnaire_pd",
+                attribution=SIMEON_1885_ATTRIBUTION,
+                license=SpdxLicense.PUBLIC_DOMAIN,
+                morph_gloss=" | ".join(morph_parts),
+            )
+        )
+    return records
+
+
+def _clean_arenas_cell(cell: str) -> str:
+    txt = re.sub(r"-\s*<br\s*/?>\s*", "", cell, flags=re.IGNORECASE)
+    txt = re.sub(r"<br\s*/?>", " ", txt, flags=re.IGNORECASE)
+    txt = txt.replace("**", "").replace("*", "")
+    txt = re.sub(r"\s+", " ", txt).strip().rstrip("-–—").strip()
+    return normalize_text(txt).strip()
+
+
+def parse_arenas_1728_ocr_traces(
+    traces: list[OcrTraceRecord],
+    *,
+    part2_start_page: int = 110,
+) -> list[DatasetRecord]:
+    """Parse Pedro de Arenas (1611/1728) Public-Domain conversational phrasebook tables."""
+    records: list[DatasetRecord] = []
+    seen: set[tuple[str, str]] = set()
+    for tr in sorted(traces, key=lambda t: t.page_number):
+        if tr.page_number < 19:
+            continue
+        raw = tr.corrected_markdown or tr.raw_markdown
+        if not raw or raw.strip() == "[blank]":
+            continue
+        is_part2 = tr.page_number >= part2_start_page
+        for line in raw.splitlines():
+            s = line.strip()
+            if not (s.startswith("|") and s.endswith("|")) or "---" in s:
+                continue
+            parts = [c.strip() for c in s.strip("|").split("|")]
+            if len(parts) != 2:
+                continue
+            left = _clean_arenas_cell(parts[0])
+            right = _clean_arenas_cell(parts[1])
+            if len(left) < 3 or len(right) < 3:
+                continue
+            es_txt, nah_txt = (right, left) if is_part2 else (left, right)
+            if es_txt.lower() == nah_txt.lower():
+                continue
+            key = (es_txt.lower(), nah_txt.lower())
+            if key in seen:
+                continue
+            seen.add(key)
+            records.append(
+                DatasetRecord(
+                    doc_group=f"arenas_1728_nci:p_{tr.page_number // 5:02d}",
+                    tier=Tier.PARALLEL_SILVER,
+                    src_lang=LanguageCode.ES,
+                    tgt_lang=LanguageCode.NAH,
+                    src_text=es_txt,
+                    tgt_text=nah_txt,
+                    variant=NahuatlVariant.NCI,
+                    orthography=Orthography.TRADITIONAL,
+                    domain=Domain.CONVERSATIONAL,
+                    source="arenas_1611_vocabulario_manual_pd",
+                    attribution=ARENAS_1611_ATTRIBUTION,
+                    license=SpdxLicense.PUBLIC_DOMAIN,
+                    morph_gloss=f"page={tr.page_number}",
+                )
+            )
     return records
 
 

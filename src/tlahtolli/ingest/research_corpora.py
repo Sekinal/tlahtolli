@@ -376,6 +376,9 @@ def ingest_idiez_trilingual_pdf(
         s = line.strip()
         if not s or s.isdigit():
             continue
+        low = s.lower()
+        if "@gmail.com" in low or "http://" in low or "https://" in low or "idiezmacehua" in low:
+            continue
         if _IDIEZ_TRI_HEAD_RE.match(s):
             entries.append(s)
         elif entries:

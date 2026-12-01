@@ -160,6 +160,11 @@ def read_ocr_traces(traces_jsonl: Path) -> list[OcrTraceRecord]:
     return traces
 
 
+def load_ocr_trace_index(traces_jsonl: Path) -> dict[str, OcrTraceRecord]:
+    """Index existing persisted OCR traces by `trace_id` for O(1) resumable cache hits."""
+    return {t.trace_id: t for t in read_ocr_traces(traces_jsonl)}
+
+
 def run_codex_page_ocr(
     pdf_path: Path,
     page_number: int,
@@ -176,6 +181,7 @@ def run_codex_page_ocr(
     reasoning_effort: str = "low",
     timeout_seconds: int = 240,
     max_retries: int = 1,
+    existing_index: dict[str, OcrTraceRecord] | None = None,
 ) -> OcrTraceRecord:
     """Render a scanned PDF page, OCR it via `codex exec -i`, and persist the trace."""
     images_dir = traces_root / "images"
@@ -188,9 +194,14 @@ def run_codex_page_ocr(
     expected_id = hashlib.sha256(f"{image_sha}|{model}|{OCR_PROMPT_VERSION}".encode()).hexdigest()[
         :20
     ]
-    for existing in read_ocr_traces(traces_jsonl):
-        if existing.trace_id == expected_id:
-            return existing
+    if existing_index is not None:
+        cached = existing_index.get(expected_id)
+        if cached is not None:
+            return cached
+    else:
+        for existing in read_ocr_traces(traces_jsonl):
+            if existing.trace_id == expected_id:
+                return existing
 
     prompt = (
         "Transcribe this scanned Nahuatl/bilingual page image verbatim into clean Markdown.\n"
@@ -270,7 +281,7 @@ def run_codex_page_ocr(
         license=license_spdx,
         attribution=attribution,
         layout_type=str(data.get("layout_type", "other")),
-        raw_markdown=str(data["markdown_text"]).strip(),
+        raw_markdown=str(data["markdown_text"]).strip() or "[blank]",
         has_macrons=bool(data.get("has_macrons", False)),
         has_saltillo=bool(data.get("has_saltillo", False)),
         has_colonial_long_s=bool(data.get("has_colonial_long_s", False)),
@@ -278,6 +289,55 @@ def run_codex_page_ocr(
     )
     append_ocr_trace(trace, traces_jsonl)
     return trace
+
+
+def run_codex_multi_pdf_ocr_swarm(
+    page_jobs: list[tuple[Path, int]],
+    *,
+    traces_root: Path,
+    source: str,
+    variant: NahuatlVariant,
+    license_spdx: SpdxLicense,
+    attribution: str = "",
+    orthography: Orthography = Orthography.UNKNOWN,
+    dpi: int = 130,
+    image_format: str = "jpeg",
+    model: str = "gpt-6.2-sol",
+    reasoning_effort: str = "low",
+    max_workers: int = 8,
+    skip_failures: bool = True,
+) -> list[OcrTraceRecord]:
+    """Run parallel Codex VLM OCR workers across `(pdf_path, page_number)` pairs."""
+    existing_index = load_ocr_trace_index(traces_root / "traces.jsonl")
+    traces: list[OcrTraceRecord] = []
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        futures = {
+            pool.submit(
+                run_codex_page_ocr,
+                pdf_path,
+                pg,
+                traces_root=traces_root,
+                source=source,
+                variant=variant,
+                license_spdx=license_spdx,
+                attribution=attribution,
+                orthography=orthography,
+                dpi=dpi,
+                image_format=image_format,
+                model=model,
+                reasoning_effort=reasoning_effort,
+                existing_index=existing_index,
+            ): (pdf_path.name, pg)
+            for pdf_path, pg in page_jobs
+        }
+        for fut in as_completed(futures):
+            try:
+                traces.append(fut.result())
+            except Exception:
+                if not skip_failures:
+                    raise
+    traces.sort(key=lambda t: (t.source_pdf, t.page_number))
+    return traces
 
 
 def run_codex_ocr_swarm(
@@ -298,31 +358,18 @@ def run_codex_ocr_swarm(
     skip_failures: bool = True,
 ) -> list[OcrTraceRecord]:
     """Run parallel Codex VLM OCR workers across a list of PDF pages and record every trace."""
-    traces: list[OcrTraceRecord] = []
-    with ThreadPoolExecutor(max_workers=max_workers) as pool:
-        futures = {
-            pool.submit(
-                run_codex_page_ocr,
-                pdf_path,
-                pg,
-                traces_root=traces_root,
-                source=source,
-                variant=variant,
-                license_spdx=license_spdx,
-                attribution=attribution,
-                orthography=orthography,
-                dpi=dpi,
-                image_format=image_format,
-                model=model,
-                reasoning_effort=reasoning_effort,
-            ): pg
-            for pg in page_numbers
-        }
-        for fut in as_completed(futures):
-            try:
-                traces.append(fut.result())
-            except Exception:
-                if not skip_failures:
-                    raise
-    traces.sort(key=lambda t: t.page_number)
-    return traces
+    return run_codex_multi_pdf_ocr_swarm(
+        [(pdf_path, pg) for pg in page_numbers],
+        traces_root=traces_root,
+        source=source,
+        variant=variant,
+        license_spdx=license_spdx,
+        attribution=attribution,
+        orthography=orthography,
+        dpi=dpi,
+        image_format=image_format,
+        model=model,
+        reasoning_effort=reasoning_effort,
+        max_workers=max_workers,
+        skip_failures=skip_failures,
+    )
