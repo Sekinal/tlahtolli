@@ -196,8 +196,11 @@ CORPUS_REGISTRY: tuple[CorpusSource, ...] = (
         domain=Domain.CONVERSATIONAL,
         license=SpdxLicense.CC0_1_0,
         attribution="Mozilla Common Voice Contributors (CC0-1.0)",
-        url="https://datacollective.mozillafoundation.org/",
-        notes="Clean CC0-1.0 modern Nahuatl sentences; Apache-2.0 safe for CPT & back-translation.",
+        url="https://mozilladatacollective.com/datasets/cmu61xf6600mznq07i6cn4vhg",
+        notes=(
+            "Clean CC0-1.0 modern Nahuatl sentences (CV 27.0, 231.9 MB on Mozilla Data "
+            "Collective; sign-in required). Apache-2.0 safe for CPT & back-translation."
+        ),
     ),
     CorpusSource(
         slug="common_voice_nhi",
@@ -208,8 +211,11 @@ CORPUS_REGISTRY: tuple[CorpusSource, ...] = (
         domain=Domain.CONVERSATIONAL,
         license=SpdxLicense.CC0_1_0,
         attribution="Mozilla Common Voice Contributors (CC0-1.0)",
-        url="https://datacollective.mozillafoundation.org/",
-        notes="Clean CC0-1.0 modern Nahuatl sentences; Apache-2.0 safe for CPT & back-translation.",
+        url="https://mozilladatacollective.com/datasets/cmu61xf6600mznq07i6cn4vhg",
+        notes=(
+            "Clean CC0-1.0 modern Nahuatl sentences (CV 27.0, 231.9 MB on Mozilla Data "
+            "Collective; sign-in required). Apache-2.0 safe for CPT & back-translation."
+        ),
     ),
     CorpusSource(
         slug="tatoeba_nah",
@@ -239,6 +245,41 @@ CORPUS_REGISTRY: tuple[CorpusSource, ...] = (
         notes=(
             "Historical texts out of copyright (e.g., Molina 1571, Carochi 1645, colonial annals). "
             "Verify that specific digital transcriptions carry PD/CC0/CC-BY terms before ingestion."
+        ),
+    ),
+    CorpusSource(
+        slug="ud_azz_itml",
+        name="Universal Dependencies Highland Puebla Nahuatl-ITML (azz <-> es + morph)",
+        tier=Tier.PARALLEL_SILVER,
+        default_variant=NahuatlVariant.AZZ,
+        default_orthography=Orthography.SEP,
+        domain=Domain.CONVERSATIONAL,
+        license=SpdxLicense.CC_BY_SA_4_0,
+        attribution=(
+            "Universal Dependencies Highland Puebla Nahuatl-ITML Contributors (CC-BY-SA-4.0)"
+        ),
+        url="https://github.com/UniversalDependencies/UD_Highland_Puebla_Nahuatl-ITML",
+        notes=(
+            "CC-BY-SA-4.0: morphologically annotated + Spanish-translated modern Highland Puebla "
+            "Nahuatl. Included in `open_share_alike`, excluded from strict `apache2`."
+        ),
+    ),
+    CorpusSource(
+        slug="ud_nhi_mesotree",
+        name="Universal Dependencies Western Sierra Puebla Nahuatl-MesoTree (nhi <-> es + morph)",
+        tier=Tier.PARALLEL_SILVER,
+        default_variant=NahuatlVariant.NHI,
+        default_orthography=Orthography.TRADITIONAL,
+        domain=Domain.CONVERSATIONAL,
+        license=SpdxLicense.CC_BY_SA_4_0,
+        attribution=(
+            "Universal Dependencies Western Sierra Puebla Nahuatl-MesoTree Contributors "
+            "(CC-BY-SA-4.0)"
+        ),
+        url="https://github.com/UniversalDependencies/UD_Western_Sierra_Puebla_Nahuatl-MesoTree",
+        notes=(
+            "CC-BY-SA-4.0: morphologically annotated + Spanish-translated modern Western Sierra "
+            "Puebla Nahuatl. Included in `open_share_alike`, excluded from strict `apache2`."
         ),
     ),
     CorpusSource(
@@ -297,6 +338,36 @@ CORPUS_REGISTRY: tuple[CorpusSource, ...] = (
         notes=(
             "NEVER ingest official dev/test splits into training; keep dev/test strictly "
             "isolated for benchmarking."
+        ),
+    ),
+    CorpusSource(
+        slug="openslr_147_nlv",
+        name="OpenSLR 147 / Tequila Zongolica (Orizaba) Nahuatl Audio (nlv)",
+        tier=Tier.CPT_MONO,
+        default_variant=NahuatlVariant.NLV,
+        default_orthography=Orthography.UNKNOWN,
+        domain=Domain.CONVERSATIONAL,
+        license=SpdxLicense.CC_BY_ND_4_0,
+        attribution="Jonathan D. Amith & Native Speaker Collaborators (OpenSLR 147, CC-BY-ND-4.0)",
+        url="https://mozilladatacollective.com/datasets/cmpo51atc000mnu07idjb21pw",
+        notes=(
+            "Verified CC-BY-ND-4.0 (No Derivatives, 52.6 GB on Mozilla Data Collective) -> "
+            "research_only; excluded from Apache-2.0 and open_share_alike releases."
+        ),
+    ),
+    CorpusSource(
+        slug="openslr_148_nhi",
+        name="OpenSLR 148 / Zacatlán-Tepetzintla Nahuatl Audio (nhi)",
+        tier=Tier.CPT_MONO,
+        default_variant=NahuatlVariant.NHI,
+        default_orthography=Orthography.UNKNOWN,
+        domain=Domain.CONVERSATIONAL,
+        license=SpdxLicense.CC_BY_ND_4_0,
+        attribution="Jonathan D. Amith & Native Speaker Collaborators (OpenSLR 148, CC-BY-ND-4.0)",
+        url="https://mozilladatacollective.com/datasets/cmlcqxjwl01t8mm07wz7c08bz",
+        notes=(
+            "Verified CC-BY-ND-4.0 (No Derivatives, 50.2 GB on Mozilla Data Collective) -> "
+            "research_only; excluded from Apache-2.0 and open_share_alike releases."
         ),
     ),
     CorpusSource(

@@ -31,7 +31,9 @@ from tlahtolli.ingest.historical import (
 )
 from tlahtolli.ingest.huggingface import HFColumnMapping, ingest_hf_dataset
 from tlahtolli.ingest.tatoeba import ingest_tatoeba_nahuatl, parse_tatoeba_sentence_payload
+from tlahtolli.ingest.ud_treebank import parse_conllu_treebank
 from tlahtolli.ingest.udhr import ingest_udhr_parallel
+from tlahtolli.ingest.wiktionary import ingest_wiktionary_jsonl, parse_wiktionary_entry
 
 __all__ = [
     "ChunkResult",
@@ -53,9 +55,12 @@ __all__ = [
     "ingest_tsv",
     "ingest_udhr_parallel",
     "ingest_undrip_istmo_trilingual",
+    "ingest_wiktionary_jsonl",
     "parse_brinton_anp_vocabulary",
+    "parse_conllu_treebank",
     "parse_molina_ocr_trace",
     "parse_tatoeba_sentence_payload",
+    "parse_wiktionary_entry",
     "read_records_jsonl",
     "run_extraction_swarm",
     "write_records_jsonl",

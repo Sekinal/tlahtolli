@@ -51,10 +51,16 @@ class OrthographyReport:
 
 
 def normalize_text(text: str) -> str:
-    """Repair mojibake, normalize to Unicode NFC, and collapse whitespace."""
-    repaired = ftfy.fix_text(text)
-    normalized = unicodedata.normalize("NFC", repaired)
-    return _WHITESPACE_RE.sub(" ", normalized).strip()
+    """Repair mojibake, normalize to Unicode NFC, and collapse whitespace (idempotent)."""
+    current = text
+    for _ in range(3):
+        repaired = ftfy.fix_text(current)
+        normalized = unicodedata.normalize("NFC", repaired)
+        collapsed = _WHITESPACE_RE.sub(" ", normalized).strip()
+        if collapsed == current:
+            return collapsed
+        current = collapsed
+    return current
 
 
 def strip_macrons(text: str) -> str:
