@@ -76,7 +76,17 @@ def _render_dataset_card(
     orthographies = _count_field(all_kept, "orthography")
     tiers = _count_field(all_kept, "tier")
     licenses = _count_field(all_kept, "license")
-    attributions = sorted({r.attribution for r in all_kept if r.attribution.strip()})
+    raw_attributions = sorted({r.attribution for r in all_kept if r.attribution.strip()})
+    tatoeba_attrs = [a for a in raw_attributions if a.startswith("Tatoeba Contributors")]
+    other_attrs = [a for a in raw_attributions if not a.startswith("Tatoeba Contributors")]
+    if len(tatoeba_attrs) > 5:
+        other_attrs.append(
+            f"Tatoeba Contributors (CC-BY-2.0-FR; {len(tatoeba_attrs):,} per-sentence "
+            "author attributions preserved in each record's `attribution` field)."
+        )
+    else:
+        other_attrs.extend(tatoeba_attrs)
+    attributions = sorted(other_attrs)
 
     def _bullet_counts(counts: dict[str, int]) -> str:
         if not counts:

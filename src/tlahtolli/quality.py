@@ -42,9 +42,12 @@ class QualityFilterConfig:
     """Configurable thresholds for dropping corrupted or unaligned records."""
 
     min_nah_chars: int = 3
+    min_lexical_nah_chars: int = 2
     max_nah_chars: int = 16_000
     min_char_ratio: float = 0.25
     max_char_ratio: float = 4.0
+    lexical_min_char_ratio: float = 0.03
+    lexical_max_char_ratio: float = 8.0
     max_spanish_overlap: float = 0.70
 
 
@@ -113,13 +116,17 @@ def passes_quality_gate(
 ) -> bool:
     """Return True if a record passes basic length, ratio, and overlap sanity checks."""
     cfg = config or QualityFilterConfig()
+    is_lexical = record.tier == Tier.LEXICAL_MORPH
+    min_chars = cfg.min_lexical_nah_chars if is_lexical else cfg.min_nah_chars
     nah_len = len(record.nahuatl_text)
-    if nah_len < cfg.min_nah_chars or nah_len > cfg.max_nah_chars:
+    if nah_len < min_chars or nah_len > cfg.max_nah_chars:
         return False
     if record.quality.human_verified:
         return True
+    min_ratio = cfg.lexical_min_char_ratio if is_lexical else cfg.min_char_ratio
+    max_ratio = cfg.lexical_max_char_ratio if is_lexical else cfg.max_char_ratio
     if record.quality.char_ratio is not None and not (
-        cfg.min_char_ratio <= record.quality.char_ratio <= cfg.max_char_ratio
+        min_ratio <= record.quality.char_ratio <= max_ratio
     ):
         return False
     return not (
