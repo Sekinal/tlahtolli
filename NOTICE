@@ -1,0 +1,13 @@
+Tlahtolli — Open Nahuatl Translation Corpus & Research Pipeline
+Copyright 2026 Tlahtolli Contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-Party Dataset Attribution
+-------------------------------
+Published Apache-2.0 release builds (`--profile apache2`) strictly include only
+records whose upstream license is Apache-2.0 compatible (CC0-1.0, Public Domain,
+MIT, BSD, Apache-2.0, or CC-BY-4.0 with attribution).
+
+Upstream attributions for each release are generated automatically into the
+release manifest and dataset card alongside per-record SPDX license identifiers.

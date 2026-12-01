@@ -1,0 +1,222 @@
+"""Curated registry of Nahuatl corpora with explicit SPDX license hygiene.
+
+Every upstream source is recorded with its honest license status so release builds
+under `--profile apache2` never accidentally redistribute Share-Alike, Non-Commercial,
+or unverified third-party texts.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from tlahtolli.schema import (
+    Domain,
+    LicenseCompatibility,
+    NahuatlVariant,
+    Orthography,
+    ReleaseProfile,
+    SpdxLicense,
+    Tier,
+    is_allowed_in_profile,
+    license_compatibility,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class CorpusSource:
+    """Metadata describing an upstream Nahuatl text or parallel corpus."""
+
+    slug: str
+    name: str
+    tier: Tier
+    default_variant: NahuatlVariant
+    default_orthography: Orthography
+    domain: Domain
+    license: SpdxLicense
+    attribution: str
+    url: str
+    hf_dataset_id: str | None = None
+    notes: str = ""
+
+    @property
+    def compatibility(self) -> LicenseCompatibility:
+        return license_compatibility(self.license)
+
+    def allowed_in(self, profile: ReleaseProfile) -> bool:
+        return is_allowed_in_profile(self.license, profile)
+
+
+CORPUS_REGISTRY: tuple[CorpusSource, ...] = (
+    CorpusSource(
+        slug="tlahtolli_gold",
+        name="Tlahtolli Native-Verified Gold Corpus",
+        tier=Tier.PARALLEL_GOLD,
+        default_variant=NahuatlVariant.NHE,
+        default_orthography=Orthography.INALI,
+        domain=Domain.CONVERSATIONAL,
+        license=SpdxLicense.APACHE_2_0,
+        attribution="Tlahtolli Contributors (Apache-2.0)",
+        url="https://github.com/tlahtolli",
+        notes=(
+            "Original curated gold translations (conversational, idioms, morphology, modern) "
+            "authored and verified for Tlahtolli under Apache-2.0."
+        ),
+    ),
+    CorpusSource(
+        slug="tlahtolli_eval",
+        name="Tlahtolli Held-Out Multi-Variant Benchmark",
+        tier=Tier.EVAL_HOLDOUT,
+        default_variant=NahuatlVariant.NHE,
+        default_orthography=Orthography.INALI,
+        domain=Domain.CONVERSATIONAL,
+        license=SpdxLicense.APACHE_2_0,
+        attribution="Tlahtolli Contributors (Apache-2.0)",
+        url="https://github.com/tlahtolli",
+        notes="Strictly held-out evaluation split; never used for training or tuning.",
+    ),
+    CorpusSource(
+        slug="common_voice_ncx",
+        name="Mozilla Common Voice Scripted Speech — Central Puebla Nahuatl (ncx)",
+        tier=Tier.CPT_MONO,
+        default_variant=NahuatlVariant.NCX,
+        default_orthography=Orthography.UNKNOWN,
+        domain=Domain.CONVERSATIONAL,
+        license=SpdxLicense.CC0_1_0,
+        attribution="Mozilla Common Voice Contributors (CC0-1.0)",
+        url="https://datacollective.mozillafoundation.org/",
+        notes="Clean CC0-1.0 modern Nahuatl sentences; Apache-2.0 safe for CPT & back-translation.",
+    ),
+    CorpusSource(
+        slug="common_voice_nhi",
+        name="Mozilla Common Voice Scripted Speech — Western Sierra Puebla Nahuatl (nhi)",
+        tier=Tier.CPT_MONO,
+        default_variant=NahuatlVariant.NHI,
+        default_orthography=Orthography.UNKNOWN,
+        domain=Domain.CONVERSATIONAL,
+        license=SpdxLicense.CC0_1_0,
+        attribution="Mozilla Common Voice Contributors (CC0-1.0)",
+        url="https://datacollective.mozillafoundation.org/",
+        notes="Clean CC0-1.0 modern Nahuatl sentences; Apache-2.0 safe for CPT & back-translation.",
+    ),
+    CorpusSource(
+        slug="tatoeba_nah",
+        name="Tatoeba Parallel Sentences (nah/nci/nhe <-> es/en)",
+        tier=Tier.PARALLEL_SILVER,
+        default_variant=NahuatlVariant.UNKNOWN,
+        default_orthography=Orthography.UNKNOWN,
+        domain=Domain.CONVERSATIONAL,
+        license=SpdxLicense.CC_BY_2_0_FR,
+        attribution="Tatoeba Contributors (CC-BY-2.0-FR)",
+        url="https://tatoeba.org/en/downloads",
+        notes=(
+            "Per-sentence attribution available; requires variant/orthography tagging "
+            "(mixes Classical and modern contributions)."
+        ),
+    ),
+    CorpusSource(
+        slug="classical_pd_codices",
+        name="Public-Domain 16th-17th Century Classical Nahuatl Texts (nci)",
+        tier=Tier.CPT_MONO,
+        default_variant=NahuatlVariant.NCI,
+        default_orthography=Orthography.TRADITIONAL,
+        domain=Domain.HISTORICAL,
+        license=SpdxLicense.PUBLIC_DOMAIN,
+        attribution="Historical Public Domain (16th-17th c. Nahuatl manuscripts / PD editions)",
+        url="https://nahuatl.wired-humanities.org/",
+        notes=(
+            "Historical texts out of copyright (e.g., Molina 1571, Carochi 1645, colonial annals). "
+            "Verify that specific digital transcriptions carry PD/CC0/CC-BY terms before ingestion."
+        ),
+    ),
+    CorpusSource(
+        slug="wikipedia_nah",
+        name="Nahuatl Wikipedia (nah.wikipedia.org)",
+        tier=Tier.CPT_MONO,
+        default_variant=NahuatlVariant.UNKNOWN,
+        default_orthography=Orthography.MIXED,
+        domain=Domain.ENCYCLOPEDIC,
+        license=SpdxLicense.CC_BY_SA_4_0,
+        attribution="Wikipedia Contributors (CC-BY-SA-4.0)",
+        url="https://dumps.wikimedia.org/nahwiki/",
+        notes=(
+            "CC-BY-SA-4.0: excluded from strict Apache-2.0 releases; allowed in "
+            "`open_share_alike` or local CPT. Needs aggressive stub/bot/Spanish filtering."
+        ),
+    ),
+    CorpusSource(
+        slug="wiktionary_nah",
+        name="Wiktionary Nahuatl Lexical Entries",
+        tier=Tier.LEXICAL_MORPH,
+        default_variant=NahuatlVariant.UNKNOWN,
+        default_orthography=Orthography.MIXED,
+        domain=Domain.DICTIONARY,
+        license=SpdxLicense.CC_BY_SA_4_0,
+        attribution="Wiktionary Contributors (CC-BY-SA-4.0)",
+        url="https://dumps.wikimedia.org/",
+        notes="Rich etymologies, morphological roots, and lemma pairs; CC-BY-SA-4.0.",
+    ),
+    CorpusSource(
+        slug="axolotl_unam",
+        name="Axolotl Spanish-Nahuatl Parallel Corpus (UNAM / Elotl)",
+        tier=Tier.PARALLEL_SILVER,
+        default_variant=NahuatlVariant.UNKNOWN,
+        default_orthography=Orthography.MIXED,
+        domain=Domain.LITERARY,
+        license=SpdxLicense.UNKNOWN,
+        attribution="UNAM / Comunidad Elotl (verify per-document source license)",
+        url="https://axolotl-corpus.mx/",
+        hf_dataset_id="somosnlp-hackathon-2022/Axolotl-Spanish-Nahuatl",
+        notes=(
+            "Mixes ~45% Classical and ~54% modern Nahuatl across multiple books with varying "
+            "upstream copyrights. Held at NOASSERTION until PD/CC-BY documents are split."
+        ),
+    ),
+    CorpusSource(
+        slug="americasnlp_nah",
+        name="AmericasNLP Shared Task Nahuatl-Spanish Train Split",
+        tier=Tier.PARALLEL_SILVER,
+        default_variant=NahuatlVariant.UNKNOWN,
+        default_orthography=Orthography.TRADITIONAL,
+        domain=Domain.LITERARY,
+        license=SpdxLicense.UNKNOWN,
+        attribution="AmericasNLP Organizers (check task release license before redistribution)",
+        url="https://github.com/AmericasNLP/americasnlp2021",
+        notes=(
+            "NEVER ingest official dev/test splits into training; keep dev/test strictly "
+            "isolated for benchmarking."
+        ),
+    ),
+    CorpusSource(
+        slug="ebible_nah_variants",
+        name="eBible Multi-Variant Parallel Corpora (nhe/nhw/ngu/azz/ncj/ncx/...)",
+        tier=Tier.PARALLEL_SILVER,
+        default_variant=NahuatlVariant.UNKNOWN,
+        default_orthography=Orthography.TRADITIONAL,
+        domain=Domain.RELIGIOUS,
+        license=SpdxLicense.CC_BY_NC_ND_4_0,
+        attribution="eBible.org / Respective Translators (varies per translation)",
+        url="https://ebible.org/",
+        notes=(
+            "Most translations carry CC-BY-NC-ND or copyrighted terms -> research_only by default. "
+            "Only specific verified CC-BY / Public Domain editions may be promoted."
+        ),
+    ),
+)
+
+_REGISTRY_BY_SLUG: dict[str, CorpusSource] = {src.slug: src for src in CORPUS_REGISTRY}
+
+
+def get_source(slug: str) -> CorpusSource:
+    """Fetch a registered corpus source by slug."""
+    if slug not in _REGISTRY_BY_SLUG:
+        known = ", ".join(sorted(_REGISTRY_BY_SLUG))
+        msg = f"Unknown source slug {slug!r}. Known sources: {known}"
+        raise KeyError(msg)
+    return _REGISTRY_BY_SLUG[slug]
+
+
+def list_sources(profile: ReleaseProfile | None = None) -> list[CorpusSource]:
+    """List registered corpus sources, optionally filtered by release profile."""
+    if profile is None:
+        return list(CORPUS_REGISTRY)
+    return [src for src in CORPUS_REGISTRY if src.allowed_in(profile)]

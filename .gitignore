@@ -1,0 +1,33 @@
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+htmlcov/
+dist/
+build/
+
+# Data artifacts (raw downloads, caches, built splits)
+data/raw/
+data/interim/
+data/processed/
+data/releases/
+*.parquet
+*.arrow
+*.jsonl
+*.jsonl.zst
+
+# Keep tracked templates & manifests
+!data/**/README.md
+!data/**/manifest*.json
+!data/gold/*.jsonl
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/
+*.swp
