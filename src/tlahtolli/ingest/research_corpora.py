@@ -531,6 +531,48 @@ _NON_NAH_MARKERS = frozenset(
         "edición",
     }
 )
+_SPANISH_PARA_STOPWORDS = frozenset(
+    {
+        "de",
+        "la",
+        "el",
+        "los",
+        "las",
+        "que",
+        "por",
+        "para",
+        "con",
+        "una",
+        "uno",
+        "del",
+        "como",
+        "pero",
+        "más",
+        "este",
+        "esta",
+        "son",
+        "fue",
+        "entre",
+        "desde",
+        "también",
+        "sobre",
+        "sus",
+        "durante",
+        "según",
+        "hasta",
+        "cuando",
+        "donde",
+        "tiene",
+        "porque",
+        "todo",
+        "todos",
+        "todas",
+        "muy",
+        "están",
+        "está",
+        "había",
+    }
+)
 
 
 def ingest_nahuatl_pdf_mono(
@@ -575,6 +617,10 @@ def ingest_nahuatl_pdf_mono(
             continue
         # Also reject Polish diacritics (`ł`, `ą`, `ę`, `ś`, `ź`, `ż`, `ć`, `ń`)
         if any(ch in para.lower() for ch in "łąęśźżćń"):
+            continue
+        # Reject Spanish prose paragraphs in bilingual PDFs
+        es_hits = sum(1 for w in words if w in _SPANISH_PARA_STOPWORDS)
+        if es_hits / len(words) > 0.14:
             continue
         records.append(
             DatasetRecord(
@@ -663,4 +709,121 @@ def ingest_hueyapan_dict_pdf(
                     morph_gloss=morph_gloss,
                 )
             )
+    return records
+
+
+def ingest_pugh_orthography_csv(csv_path: Path) -> list[DatasetRecord]:
+    """Reconstruct gold multi-orthography (`inali`/`sep`/`ack`) sentences from Pugh's CSV."""
+    grouped: dict[tuple[str, str], list[dict[str, str]]] = {}
+    with csv_path.open("r", encoding="utf-8", errors="replace", newline="") as fh:
+        for row in csv.DictReader(fh):
+            key = (row.get("source") or "doc", row.get("sentid") or "0")
+            grouped.setdefault(key, []).append(row)
+
+    records: list[DatasetRecord] = []
+    attribution = (
+        "Robert Pugh et al., Neural Orthography Normalization for Nahuatl "
+        "(Lguyogiro/Neural_Orthography_Normalization_for_Nahuatl; research only)."
+    )
+    for (src_doc, _sent_id), tokens in grouped.items():
+        orig = normalize_text(" ".join((t.get("orig") or "").strip() for t in tokens)).strip()
+        inali = normalize_text(
+            " ".join((t.get("inali_keep_spanish") or "").strip() for t in tokens)
+        ).strip()
+        sep = normalize_text(
+            " ".join((t.get("sep_keep_spanish") or "").strip() for t in tokens)
+        ).strip()
+        ack = normalize_text(
+            " ".join((t.get("ack_keep_spanish") or "").strip() for t in tokens)
+        ).strip()
+        if len(orig) < 12:
+            continue
+        slug = re.sub(r"[^a-z0-9]+", "_", src_doc.lower()).strip("_")[:40] or "doc"
+        # Emit the INALI-normalized form with exact SEP/ACK/orig variants preserved in morph_gloss
+        gloss_parts = [f"orig={orig}"]
+        if sep and sep != inali:
+            gloss_parts.append(f"sep={sep}")
+        if ack and ack != inali:
+            gloss_parts.append(f"ack={ack}")
+        records.append(
+            DatasetRecord(
+                doc_group=f"pugh_ortho_norm:{slug}",
+                tier=Tier.CPT_MONO,
+                src_lang=LanguageCode.NAH,
+                src_text=inali or orig,
+                variant=NahuatlVariant.NHI,
+                orthography=Orthography.INALI,
+                domain=Domain.CONVERSATIONAL,
+                source="lguyogiro_ortho_norm",
+                attribution=attribution,
+                license=SpdxLicense.UNKNOWN,
+                morph_gloss=" | ".join(gloss_parts),
+            )
+        )
+    return records
+
+
+def ingest_senado_legal_vocab_pdf(pdf_path: Path) -> list[DatasetRecord]:
+    """Parse the Nahuatl-Spanish legal glossary appendix from Senado 2010 (`nhe`, research only)."""
+    raw = subprocess.run(
+        ["pdftotext", str(pdf_path), "-"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    start = raw.find("TLAHTOLPIALI")
+    body = raw[start:] if start != -1 else raw
+
+    lines: list[str] = []
+    for raw_line in body.splitlines():
+        s = raw_line.strip()
+        if not s or s.isdigit():
+            continue
+        if any(
+            skip in s
+            for skip in (
+                "Biblioteca Jurídica Virtual",
+                "www.juridicas.unam.mx",
+                "biblio.juridicas.unam.mx",
+                "Libro completo en:",
+                "Senado de la República",
+                "senado.gob.mx",
+                "TLAHTOLPIALI",
+            )
+        ):
+            continue
+        if lines and not lines[-1].endswith("."):
+            lines[-1] = f"{lines[-1]} {s}"
+        else:
+            lines.append(s)
+
+    records: list[DatasetRecord] = []
+    attribution = (
+        "Senado de la República (2010), Tlahtolpiali — Vocabulario Jurídico Náhuatl-Español "
+        "(editorial appendix; research only)."
+    )
+    for idx, entry in enumerate(lines):
+        m = re.match(r"^(?P<nah>[^.]{2,80})\.\s+(?P<es>[^.]{2,120})\.?$", entry)
+        if not m:
+            continue
+        nah = normalize_text(m.group("nah")).strip()
+        es = normalize_text(m.group("es")).strip()
+        if len(nah) < 2 or len(es) < 2:
+            continue
+        records.append(
+            DatasetRecord(
+                doc_group=f"senado_2010_legal_vocab:blk_{idx // 50:03d}",
+                tier=Tier.LEXICAL_MORPH,
+                src_lang=LanguageCode.ES,
+                tgt_lang=LanguageCode.NAH,
+                src_text=es,
+                tgt_text=nah,
+                variant=NahuatlVariant.NHE,
+                orthography=Orthography.TRADITIONAL,
+                domain=Domain.CIVIC,
+                source="senado_2010_legal_vocab",
+                attribution=attribution,
+                license=SpdxLicense.UNKNOWN,
+            )
+        )
     return records

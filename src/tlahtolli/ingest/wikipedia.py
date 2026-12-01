@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import bz2
 import html
+import json
 import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -236,4 +237,63 @@ def ingest_nahwiki_dump(
                 for chunk in chunks
             )
 
+    return records
+
+
+_INCUBATOR_VARIANT_MAP: dict[str, NahuatlVariant] = {
+    "Wp/nhe": NahuatlVariant.NHE,
+    "Wp/nhn": NahuatlVariant.NHN,
+    "Wp/azz": NahuatlVariant.AZZ,
+    "Wp/nci": NahuatlVariant.NCI,
+    "Wp/ngu": NahuatlVariant.NGU,
+    "Wp/nhi": NahuatlVariant.NHI,
+    "Wp/nch": NahuatlVariant.NCH,
+    "Wp/ncx": NahuatlVariant.NCX,
+    "Wp/nhw": NahuatlVariant.NHW,
+    "Wp/nlv": NahuatlVariant.NLV,
+    "Wp/nhx": NahuatlVariant.NHX,
+}
+INCUBATOR_ATTRIBUTION = (
+    "Wikimedia Incubator Nahuatl Test Wiki Contributors (incubator.wikimedia.org, CC-BY-SA-4.0)"
+)
+
+
+def ingest_incubator_nah_jsonl(
+    jsonl_path: Path,
+    *,
+    min_chars: int = 120,
+    max_spanish_ratio: float = 0.14,
+) -> list[DatasetRecord]:
+    """Ingest pre-extracted Wikimedia Incubator Nahuan pages (`CC-BY-SA-4.0`)."""
+    records: list[DatasetRecord] = []
+    for raw_line in jsonl_path.read_text(encoding="utf-8").splitlines():
+        if not raw_line.strip():
+            continue
+        row = json.loads(raw_line)
+        prefix = str(row.get("prefix") or "")
+        title = str(row.get("title") or "")
+        wikitext = str(row.get("wikitext") or "")
+        if not title or not wikitext:
+            continue
+        cleaned = clean_wikitext(wikitext)
+        if not is_clean_nahuatl_article(
+            cleaned, min_chars=min_chars, max_spanish_ratio=max_spanish_ratio
+        ):
+            continue
+        variant = _INCUBATOR_VARIANT_MAP.get(prefix, NahuatlVariant.UNKNOWN)
+        slug = re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_")[:60] or "page"
+        records.append(
+            DatasetRecord(
+                doc_group=f"incubator_{variant.value}:{slug}",
+                tier=Tier.CPT_MONO,
+                src_lang=LanguageCode.NAH,
+                src_text=cleaned[:3_500],
+                variant=variant,
+                orthography=Orthography.UNKNOWN,
+                domain=Domain.ENCYCLOPEDIC,
+                source="wikimedia_incubator_nah",
+                attribution=INCUBATOR_ATTRIBUTION,
+                license=SpdxLicense.CC_BY_SA_4_0,
+            )
+        )
     return records

@@ -74,3 +74,30 @@ def test_ingest_nahwiki_dump_streams_and_tags_cc_by_sa(tmp_path: Path) -> None:
     assert rec.allowed_in(ReleaseProfile.OPEN_SHARE_ALIKE) is True
     assert rec.allowed_in(ReleaseProfile.APACHE2) is False
     assert rec.doc_group == "nahwiki:cuauhtemoc"
+
+
+def test_ingest_incubator_nah_jsonl_tags_variant(tmp_path: Path) -> None:
+    import json
+
+    from tlahtolli.ingest.wikipedia import ingest_incubator_nah_jsonl
+    from tlahtolli.schema import NahuatlVariant
+
+    p = tmp_path / "inc.jsonl"
+    p.write_text(
+        json.dumps(
+            {
+                "prefix": "Wp/nch",
+                "title": "Wp/nch/Mexko",
+                "wikitext": (
+                    "'''Mexko''' se tlali kampa itstokej miyak maseualmej tlen "
+                    "tlahtoaj maseualtlajtoli ipan nochi inin hueyi tlaltipaktli "
+                    "uan kichiuaj miyak tekitl ipan inin altepetl uan inin kalijtik."
+                ),
+            }
+        ),
+        encoding="utf-8",
+    )
+    recs = ingest_incubator_nah_jsonl(p)
+    assert len(recs) == 1
+    assert recs[0].variant == NahuatlVariant.NCH
+    assert recs[0].license == SpdxLicense.CC_BY_SA_4_0

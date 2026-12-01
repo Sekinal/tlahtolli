@@ -28,12 +28,14 @@ _TATOEBA_VARIANT_MAP: dict[str, NahuatlVariant] = {
     "nci": NahuatlVariant.NCI,
     "nhe": NahuatlVariant.NHE,
     "nhw": NahuatlVariant.NHW,
+    "nch": NahuatlVariant.NCH,
     "ngu": NahuatlVariant.NGU,
     "azz": NahuatlVariant.AZZ,
     "ncj": NahuatlVariant.NCJ,
     "ncx": NahuatlVariant.NCX,
     "nhi": NahuatlVariant.NHI,
     "nhn": NahuatlVariant.NHN,
+    "nlv": NahuatlVariant.NLV,
 }
 
 _TATOEBA_REF_LANG_MAP: dict[str, LanguageCode] = {

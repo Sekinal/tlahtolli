@@ -49,6 +49,15 @@ class NahuatlVariant(StrEnum):
     NHX = "nhx"  # Isthmus-Mecayapan Nahuatl
     NHC = "nhc"  # Tabasco Nahuatl
     NCL = "ncl"  # Michoacán Nahuatl
+    NHV = "nhv"  # Temascaltepec Nahuatl
+    NUZ = "nuz"  # Tlamacazapa Nahuatl
+    NHT = "nht"  # Ometepec Nahuatl
+    NHP = "nhp"  # Isthmus-Pajapan Nahuatl
+    NSU = "nsu"  # Sierra Negra Nahuatl
+    NHK = "nhk"  # Isthmus-Cosoleacaque Nahuatl
+    NAZ = "naz"  # Coatepec Nahuatl
+    AZD = "azd"  # Eastern Durango Nahuatl
+    AZN = "azn"  # Western Durango Nahuatl
     UNKNOWN = "unknown"
 
 
