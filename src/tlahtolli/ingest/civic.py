@@ -25,6 +25,11 @@ from tlahtolli.schema import (
 _HYPHEN_WRAP_RE = re.compile(r"([A-Za-zÀ-ÖØ-öø-ÿĀāĒēĪīŌō])-\n([A-Za-zÀ-ÖØ-öø-ÿĀāĒēĪīŌō])")
 _NAH_ARTICLE_SPLIT_RE = re.compile(r"(?=(?:Tlen\s+\d+|Achtohui|Ome)\s+Tlanahuatihcayotl\.)")
 _ES_ARTICLE_SPLIT_RE = re.compile(r"(?m)(?=^Artículo\s+\d+[oº°]?\.?\s)")
+_UNDRIP_ES_HEADER_RE = re.compile(r"(?m)^Artículo\s+\d+\s*$")
+_UNDRIP_EN_HEADER_RE = re.compile(r"(?m)^Article\s+\d+\s*$")
+_UNDRIP_NHX_HEADER_RE = re.compile(r"(?mi)^[A-Za-záéíóúÁÉÍÓÚ\s]{2,35}powal\s*$")
+_UNDRIP_CLAUSE_RE = re.compile(r"(?:^|\s)(\d+)\.(?:-|\s)\s*")
+_UN_DOC_NOISE_RE = re.compile(r"^(?:A/RES/61/295\**|06-51207|\d+/\d+)$")
 
 
 def _clean_pdf_text(raw: str, *, strip_headers: tuple[str, ...] = ()) -> str:
@@ -137,6 +142,138 @@ def ingest_mx_constitution_mono(pdf_path: Path) -> list[DatasetRecord]:
                 ),
                 license=SpdxLicense.PUBLIC_DOMAIN,
             )
+        )
+    return records
+
+
+def _split_numbered_clauses(article_body: str) -> dict[int, str]:
+    """Split an article body into numbered sub-paragraphs (`1.`, `2.`, ...) if sequential."""
+    matches = list(_UNDRIP_CLAUSE_RE.finditer(article_body))
+    if len(matches) < 2:
+        return {}
+    nums = [int(m.group(1)) for m in matches]
+    if nums != list(range(1, len(nums) + 1)):
+        return {}
+    clauses: dict[int, str] = {}
+    for idx, match in enumerate(matches):
+        start = match.end()
+        end = matches[idx + 1].start() if idx + 1 < len(matches) else len(article_body)
+        clause_text = normalize_text(article_body[start:end]).strip()
+        if clause_text:
+            clauses[idx + 1] = clause_text
+    return clauses
+
+
+def _extract_undrip_articles(raw_text: str, header_re: re.Pattern[str]) -> list[str]:
+    """Strip UN running headers/page numbers and split sequential articles 1..46."""
+    cleaned_lines = [
+        line.strip()
+        for line in raw_text.replace("\x0c", "\n").splitlines()
+        if not line.strip().isdigit() and not _UN_DOC_NOISE_RE.match(line.strip())
+    ]
+    joined = _HYPHEN_WRAP_RE.sub(r"\1\2", "\n".join(cleaned_lines))
+    matches = list(header_re.finditer(joined))
+    articles: list[str] = []
+    for idx, match in enumerate(matches):
+        start = match.end()
+        end = matches[idx + 1].start() if idx + 1 < len(matches) else len(joined)
+        body = normalize_text(re.sub(r"\s+", " ", joined[start:end])).strip()
+        articles.append(body)
+    return articles
+
+
+def align_undrip_article_texts(
+    nhx_articles: list[str],
+    ref_articles: list[str],
+    *,
+    ref_lang: LanguageCode,
+) -> list[DatasetRecord]:
+    """Deterministically align 1:1 UNDRIP Articles 1..46 (with clause-level splitting)."""
+    if len(nhx_articles) != len(ref_articles):
+        msg = (
+            f"UNDRIP article count mismatch: nhx={len(nhx_articles)} vs "
+            f"{ref_lang.value}={len(ref_articles)}"
+        )
+        raise ValueError(msg)
+
+    attribution = (
+        "UN Declaration on the Rights of Indigenous Peoples (A/RES/61/295, Public Domain); "
+        "Isthmus-Mecayapan Nahuatl (nhx) translation by Otilio Valencia de la Cruz."
+    )
+    records: list[DatasetRecord] = []
+    for art_num, (nhx_body, ref_body) in enumerate(
+        zip(nhx_articles, ref_articles, strict=True), start=1
+    ):
+        if not nhx_body or not ref_body:
+            continue
+        nhx_clauses = _split_numbered_clauses(nhx_body)
+        ref_clauses = _split_numbered_clauses(ref_body)
+        if nhx_clauses and nhx_clauses.keys() == ref_clauses.keys():
+            pairs = [(ref_clauses[k], nhx_clauses[k]) for k in sorted(nhx_clauses)]
+        else:
+            pairs = [(ref_body, nhx_body)]
+
+        for src_txt, tgt_txt in pairs:
+            records.append(
+                DatasetRecord(
+                    doc_group=f"undrip_istmo_nhx:art_{art_num:02d}",
+                    tier=Tier.PARALLEL_SILVER,
+                    src_lang=ref_lang,
+                    tgt_lang=LanguageCode.NAH,
+                    src_text=src_txt,
+                    tgt_text=tgt_txt,
+                    variant=NahuatlVariant.NHX,
+                    orthography=Orthography.UNKNOWN,
+                    domain=Domain.CIVIC,
+                    source="undrip_istmo_nhx",
+                    attribution=attribution,
+                    license=SpdxLicense.PUBLIC_DOMAIN,
+                )
+            )
+    return records
+
+
+def ingest_undrip_istmo_trilingual(
+    nhx_pdf: Path,
+    *,
+    es_pdf: Path | None = None,
+    en_pdf: Path | None = None,
+) -> list[DatasetRecord]:
+    """Ingest UNDRIP Articles 1..46 in Isthmus-Mecayapan Nahuatl (`nhx`) <-> ES / EN.
+
+    Extracts pages 5..14 of `undrip_istmo.pdf` to exclude the editorial prologue (pp. 1-4)
+    and trailing translator notes (p. 15).
+    """
+    nhx_raw = subprocess.run(
+        ["pdftotext", "-f", "5", "-l", "14", str(nhx_pdf), "-"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    nhx_articles = _extract_undrip_articles(nhx_raw, _UNDRIP_NHX_HEADER_RE)
+
+    records: list[DatasetRecord] = []
+    if es_pdf is not None:
+        es_raw = subprocess.run(
+            ["pdftotext", str(es_pdf), "-"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        es_articles = _extract_undrip_articles(es_raw, _UNDRIP_ES_HEADER_RE)
+        records.extend(
+            align_undrip_article_texts(nhx_articles, es_articles, ref_lang=LanguageCode.ES)
+        )
+    if en_pdf is not None:
+        en_raw = subprocess.run(
+            ["pdftotext", str(en_pdf), "-"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        en_articles = _extract_undrip_articles(en_raw, _UNDRIP_EN_HEADER_RE)
+        records.extend(
+            align_undrip_article_texts(nhx_articles, en_articles, ref_lang=LanguageCode.EN)
         )
     return records
 

@@ -104,14 +104,37 @@ CORPUS_REGISTRY: tuple[CorpusSource, ...] = (
     CorpusSource(
         slug="escazu_agreement_nah",
         name="Acuerdo Regional de Escazú (Versión en Náhuatl, INPI)",
-        tier=Tier.CPT_MONO,
+        tier=Tier.PARALLEL_SILVER,
         default_variant=NahuatlVariant.AZZ,
         default_orthography=Orthography.SEP,
         domain=Domain.CIVIC,
         license=SpdxLicense.PUBLIC_DOMAIN,
-        attribution="Acuerdo Regional de Escazú (INPI; LFDA Art. 14 VIII, Public Domain).",
+        attribution=(
+            "Acuerdo Regional de Escazú (INPI / UN CEPAL; LFDA Art. 14 VIII, Public Domain)."
+        ),
         url="https://dili.inpi.gob.mx/wp-content/uploads/2022/06/nahuatl-acuerdo-de-escazu-inpi.pdf",
-        notes="Official international treaty text in Puebla/Sierra Nahuatl; Apache-2.0 safe.",
+        notes=(
+            "Official international treaty text in Highland Puebla Nahuatl "
+            "(azz <-> es/en); Apache-2.0 safe."
+        ),
+    ),
+    CorpusSource(
+        slug="undrip_istmo_nhx",
+        name="UN Declaration on the Rights of Indigenous Peoples — Isthmus-Mecayapan Nahuatl (nhx)",
+        tier=Tier.PARALLEL_SILVER,
+        default_variant=NahuatlVariant.NHX,
+        default_orthography=Orthography.SEP,
+        domain=Domain.CIVIC,
+        license=SpdxLicense.PUBLIC_DOMAIN,
+        attribution=(
+            "UN Declaration on the Rights of Indigenous Peoples (A/RES/61/295, Public Domain); "
+            "Isthmus-Mecayapan Nahuatl (nhx) translation by Otilio Valencia de la Cruz."
+        ),
+        url="https://documents.un.org/api/symbol/access?s=A/RES/61/295&l=es&t=pdf",
+        notes=(
+            "1:1 aligned Articles 1-46 (nhx <-> es/en; editorial prologue pp. 1-4 excluded); "
+            "Apache-2.0 safe."
+        ),
     ),
     CorpusSource(
         slug="rig_veda_americanus_1890",

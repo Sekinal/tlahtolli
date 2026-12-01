@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from tlahtolli.ingest.civic import align_undrip_article_texts
 from tlahtolli.ingest.codex_extract import chunk_pages, chunk_plain_text
 from tlahtolli.ingest.udhr import ingest_udhr_parallel
 from tlahtolli.schema import LanguageCode, NahuatlVariant, SpdxLicense
@@ -51,3 +52,25 @@ def test_codex_chunking_helpers_preserve_content() -> None:
     assert len(text_chunks) >= 3
     assert "Paragraph 0" in text_chunks[0]
     assert "Paragraph 19" in text_chunks[-1]
+
+
+def test_align_undrip_article_texts_splits_matching_numbered_clauses() -> None:
+    nhx = [
+        "Nochi yej mela’tajtowaj kipia iye’nemilismej.",
+        (
+            "1.- Altepemela’tajtolmej motatkimakaj iga italmej. "
+            "2.- Altepemela’tajtolmej welij tekipanowaj."
+        ),
+    ]
+    es = [
+        "Los indígenas tienen derecho al disfrute pleno.",
+        "1. Los pueblos indígenas tienen derecho a las tierras. 2. Tienen derecho a trabajar.",
+    ]
+    recs = align_undrip_article_texts(nhx, es, ref_lang=LanguageCode.ES)
+    assert len(recs) == 3
+    assert all(r.variant == NahuatlVariant.NHX for r in recs)
+    assert recs[0].doc_group == "undrip_istmo_nhx:art_01"
+    assert recs[1].doc_group == "undrip_istmo_nhx:art_02"
+    assert recs[2].doc_group == "undrip_istmo_nhx:art_02"
+    assert recs[1].src_text == "Los pueblos indígenas tienen derecho a las tierras."
+    assert recs[2].tgt_text == "Altepemela'tajtolmej welij tekipanowaj."
