@@ -91,6 +91,7 @@ class SpdxLicense(StrEnum):
     CC_BY_2_0_FR = "CC-BY-2.0-FR"
     CC_BY_SA_4_0 = "CC-BY-SA-4.0"
     CC_BY_SA_3_0 = "CC-BY-SA-3.0"
+    MPL_2_0 = "MPL-2.0"
     CC_BY_NC_4_0 = "CC-BY-NC-4.0"
     CC_BY_ND_4_0 = "CC-BY-ND-4.0"
     CC_BY_NC_SA_4_0 = "CC-BY-NC-SA-4.0"
@@ -125,6 +126,7 @@ _LICENSE_COMPAT_MAP: dict[SpdxLicense, LicenseCompatibility] = {
     SpdxLicense.CC_BY_2_0_FR: LicenseCompatibility.APACHE2_SAFE,
     SpdxLicense.CC_BY_SA_4_0: LicenseCompatibility.SHARE_ALIKE,
     SpdxLicense.CC_BY_SA_3_0: LicenseCompatibility.SHARE_ALIKE,
+    SpdxLicense.MPL_2_0: LicenseCompatibility.SHARE_ALIKE,
     SpdxLicense.CC_BY_NC_4_0: LicenseCompatibility.RESEARCH_ONLY,
     SpdxLicense.CC_BY_ND_4_0: LicenseCompatibility.RESEARCH_ONLY,
     SpdxLicense.CC_BY_NC_SA_4_0: LicenseCompatibility.RESEARCH_ONLY,

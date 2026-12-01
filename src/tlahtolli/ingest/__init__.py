@@ -15,6 +15,7 @@ from tlahtolli.ingest.civic import (
     ingest_mx_constitution_mono,
     ingest_undrip_istmo_trilingual,
 )
+from tlahtolli.ingest.cldf import ingest_cldf_wordlist
 from tlahtolli.ingest.codex_extract import (
     ChunkResult,
     ExtractionJob,
@@ -30,9 +31,11 @@ from tlahtolli.ingest.historical import (
     parse_molina_ocr_trace,
 )
 from tlahtolli.ingest.huggingface import HFColumnMapping, ingest_hf_dataset
+from tlahtolli.ingest.opus import ingest_opus_moses_zip, ingest_opus_xces
 from tlahtolli.ingest.tatoeba import ingest_tatoeba_nahuatl, parse_tatoeba_sentence_payload
 from tlahtolli.ingest.ud_treebank import parse_conllu_treebank
 from tlahtolli.ingest.udhr import ingest_udhr_parallel
+from tlahtolli.ingest.wikipedia import clean_wikitext, ingest_nahwiki_dump
 from tlahtolli.ingest.wiktionary import ingest_wiktionary_jsonl, parse_wiktionary_entry
 
 __all__ = [
@@ -42,15 +45,20 @@ __all__ = [
     "align_undrip_article_texts",
     "chunk_pages",
     "chunk_plain_text",
+    "clean_wikitext",
     "extract_brinton_anp_poems_chunks",
     "extract_mx_constitution_es_articles",
     "extract_mx_constitution_nah_articles",
     "extract_pdf_pages",
+    "ingest_cldf_wordlist",
     "ingest_common_voice_dir",
     "ingest_escazu_mono",
     "ingest_hf_dataset",
     "ingest_jsonl",
     "ingest_mx_constitution_mono",
+    "ingest_nahwiki_dump",
+    "ingest_opus_moses_zip",
+    "ingest_opus_xces",
     "ingest_tatoeba_nahuatl",
     "ingest_tsv",
     "ingest_udhr_parallel",

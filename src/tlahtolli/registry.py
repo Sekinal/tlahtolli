@@ -188,6 +188,75 @@ CORPUS_REGISTRY: tuple[CorpusSource, ...] = (
         ),
     ),
     CorpusSource(
+        slug="chimalpopoca_1869_epitome",
+        name="Epítome ó modo fácil de aprender el idioma Nahuatl (Chimalpopoca, 1869)",
+        tier=Tier.PARALLEL_SILVER,
+        default_variant=NahuatlVariant.NCI,
+        default_orthography=Orthography.TRADITIONAL,
+        domain=Domain.CONVERSATIONAL,
+        license=SpdxLicense.PUBLIC_DOMAIN,
+        attribution=(
+            "Faustino Galicia Chimalpopoca (1869), Public Domain "
+            "(Internet Archive eptomemodof00chim)."
+        ),
+        url="https://archive.org/details/eptomemodof00chim",
+        notes=(
+            "19th-century Nahua-authored grammar & bilingual dialogues; VLM OCR traces "
+            "persisted in data/ocr_traces/chimalpopoca_1869/."
+        ),
+    ),
+    CorpusSource(
+        slug="lexibank_davletshin_aztecan",
+        name="Lexibank Davletshin Proto-Aztecan / Nahuan Comparative Lexicon (CC-BY-4.0)",
+        tier=Tier.LEXICAL_MORPH,
+        default_variant=NahuatlVariant.UNKNOWN,
+        default_orthography=Orthography.UNKNOWN,
+        domain=Domain.DICTIONARY,
+        license=SpdxLicense.CC_BY_4_0,
+        attribution="Albert Davletshin (2012) via Lexibank/CLDF (CC-BY-4.0).",
+        url="https://github.com/lexibank/davletshinaztecan",
+        notes="Multi-dialect CLDF lexicon covering nci, ncj, nhx, nhg, nhc; Apache-2.0 safe.",
+    ),
+    CorpusSource(
+        slug="opus_translatewiki",
+        name="OPUS translatewiki Software Localization (nah <-> es/en, CC-BY-3.0)",
+        tier=Tier.PARALLEL_SILVER,
+        default_variant=NahuatlVariant.UNKNOWN,
+        default_orthography=Orthography.UNKNOWN,
+        domain=Domain.CONVERSATIONAL,
+        license=SpdxLicense.CC_BY_3_0,
+        attribution="translatewiki.net Contributors via OPUS v2025-01-01 (CC-BY-3.0).",
+        url="https://opus.nlpl.eu/translatewiki-v2025-01-01.php",
+        notes="Modern software/web UI parallel corpus (~4.4k pairs); CC-BY-3.0, Apache-2.0 safe.",
+    ),
+    CorpusSource(
+        slug="opus_mozilla_l10n",
+        name="OPUS Mozilla-I10n Highland Puebla Nahuatl (azz <-> es/en, MPL-2.0)",
+        tier=Tier.PARALLEL_SILVER,
+        default_variant=NahuatlVariant.AZZ,
+        default_orthography=Orthography.SEP,
+        domain=Domain.CONVERSATIONAL,
+        license=SpdxLicense.MPL_2_0,
+        attribution="Mozilla Localization Contributors via OPUS Mozilla-I10n v1 (MPL-2.0).",
+        url="https://opus.nlpl.eu/Mozilla-I10n-v1.php",
+        notes=(
+            "Modern Firefox/tech UI parallel pairs in azz (~1.6k pairs); "
+            "MPL-2.0 (open_share_alike)."
+        ),
+    ),
+    CorpusSource(
+        slug="opus_wikimedia",
+        name="OPUS Wikimedia Parallel Corpus (nah <-> es/en, CC-BY-SA-4.0)",
+        tier=Tier.PARALLEL_SILVER,
+        default_variant=NahuatlVariant.UNKNOWN,
+        default_orthography=Orthography.UNKNOWN,
+        domain=Domain.ENCYCLOPEDIC,
+        license=SpdxLicense.CC_BY_SA_4_0,
+        attribution="Wikimedia Parallel Corpus via OPUS v20260327 (CC-BY-SA-4.0).",
+        url="https://opus.nlpl.eu/wikimedia-v20260327.php",
+        notes="Wikipedia aligned sentence pairs; CC-BY-SA-4.0 (open_share_alike).",
+    ),
+    CorpusSource(
         slug="common_voice_ncx",
         name="Mozilla Common Voice Scripted Speech — Central Puebla Nahuatl (ncx)",
         tier=Tier.CPT_MONO,
