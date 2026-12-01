@@ -614,6 +614,76 @@ CORPUS_REGISTRY: tuple[CorpusSource, ...] = (
             "nhe, ngu, and nhn; strictly quarantined to local research_all."
         ),
     ),
+    CorpusSource(
+        slug="unam_thouvenot_molina_nci",
+        name="UNAM IIH Marc Thouvenot — Diccionario náhuatl-español normalizado (nci)",
+        tier=Tier.LEXICAL_MORPH,
+        default_variant=NahuatlVariant.NCI,
+        default_orthography=Orthography.TRADITIONAL,
+        domain=Domain.DICTIONARY,
+        license=SpdxLicense.CC_BY_NC_ND_4_0,
+        attribution=(
+            "Marc Thouvenot & Javier Manríquez (2014), UNAM IIH (non-commercial research only)."
+        ),
+        url="https://historicas.unam.mx/publicaciones/publicadigital/libros/diccionario/nahuatl.html",
+        notes="484-page normalized Classical Nahuatl <-> modernized Spanish dictionary.",
+    ),
+    CorpusSource(
+        slug="sil_wolgemuth_dict_nhx",
+        name="SIL Mexico Carl Wolgemuth — Diccionario Náhuatl de Mecayapan (nhx)",
+        tier=Tier.LEXICAL_MORPH,
+        default_variant=NahuatlVariant.NHX,
+        default_orthography=Orthography.TRADITIONAL,
+        domain=Domain.DICTIONARY,
+        license=SpdxLicense.UNKNOWN,
+        attribution="Joseph Carl Wolgemuth Walters et al. (2002), SIL Mexico (research only).",
+        url="https://www.totajtol.com/nhx/diccionario",
+        notes="288-page Isthmus-Mecayapan lexicon + bilingual conversational example sentences.",
+    ),
+    CorpusSource(
+        slug="unam_porfirio_zapata_nhn",
+        name="UNAM IIH Doña Luz Jiménez / Horcasitas — De Porfirio Díaz a Zapata (nhn <-> es)",
+        tier=Tier.PARALLEL_SILVER,
+        default_variant=NahuatlVariant.NHN,
+        default_orthography=Orthography.TRADITIONAL,
+        domain=Domain.CONVERSATIONAL,
+        license=SpdxLicense.CC_BY_NC_ND_4_0,
+        attribution=(
+            "Doña Luz Jiménez & Fernando Horcasitas, De Porfirio Díaz a Zapata "
+            "(UNAM IIH; non-commercial research only)."
+        ),
+        url="https://historicas.unam.mx/publicaciones/publicadigital/libros/116b/porfirio_zapata.html",
+        notes="1:1 numbered facing-page living Milpa Alta Nahuatl oral history.",
+    ),
+    CorpusSource(
+        slug="unam_cantares_mexicanos_nci",
+        name="UNAM IIH Miguel León-Portilla — Cantares Mexicanos Vols. II-III (nci <-> es)",
+        tier=Tier.PARALLEL_SILVER,
+        default_variant=NahuatlVariant.NCI,
+        default_orthography=Orthography.TRADITIONAL,
+        domain=Domain.LITERARY,
+        license=SpdxLicense.CC_BY_NC_ND_4_0,
+        attribution=(
+            "Miguel León-Portilla & Librado Silva Galeana, Cantares Mexicanos "
+            "(UNAM IIH; non-commercial research only)."
+        ),
+        url="https://historicas.unam.mx/publicaciones/publicadigital/libros/cantares/cm02.html",
+        notes="1:1 stanza-aligned Classical Nahuatl songs + Vol. III Aesop's Fables.",
+    ),
+    CorpusSource(
+        slug="unam_chimalpahin_nci",
+        name="UNAM IIH Domingo Chimalpahin — 3a Relación & Memorial de Culhuacán (nci)",
+        tier=Tier.CPT_MONO,
+        default_variant=NahuatlVariant.NCI,
+        default_orthography=Orthography.TRADITIONAL,
+        domain=Domain.HISTORICAL,
+        license=SpdxLicense.CC_BY_NC_ND_4_0,
+        attribution=(
+            "Domingo Chimalpahin / Víctor M. Castillo F. (UNAM IIH; non-commercial research only)."
+        ),
+        url="https://historicas.unam.mx/publicaciones/publicadigital/libros/329/amoxtli.html",
+        notes="Facing-page Classical Nahuatl colonial historical chronicles.",
+    ),
 )
 
 _REGISTRY_BY_SLUG: dict[str, CorpusSource] = {src.slug: src for src in CORPUS_REGISTRY}
