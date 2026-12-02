@@ -10,6 +10,7 @@ from tlahtolli.ingest.historical import (
 from tlahtolli.ingest.v15_sources import (
     parse_dgeiib_vocabulario_text,
     parse_florentine_codex_folio_dict,
+    parse_xochitlahtolli_zongolica_text,
 )
 from tlahtolli.ocr_traces import OcrTraceRecord
 from tlahtolli.schema import (
@@ -138,3 +139,23 @@ def test_parse_simeon_1889_chimalpahin_and_robelo_toponyms() -> None:
     assert any(
         r.tier == Tier.PARALLEL_GOLD and "qualanilizt" in (r.tgt_text or "") for r in cortes_recs
     )
+
+
+def test_parse_xochitlahtolli_zongolica_text_extracts_lex_roots_and_examples() -> None:
+    sample = (
+        "ATLITIA, ATLITIH, ATLITI v. 4 – Dar de beber agua. "
+        "Ej. okatlitih iitzkuin – dio de beber a su perro. R. atl, itia.\n"
+        "ATENTLI s. – Orilla del río. Sin. atempa.\n"
+        "ATEOCHIWALLI véa. teochiwalatl.\n"
+    )
+    recs = parse_xochitlahtolli_zongolica_text(sample)
+    lex = [r for r in recs if r.tier == Tier.LEXICAL_MORPH]
+    ex = [r for r in recs if r.tier == Tier.PARALLEL_GOLD]
+    assert len(lex) == 2
+    assert lex[0].variant == NahuatlVariant.NLV
+    assert lex[0].src_text == "Dar de beber agua"
+    assert lex[0].morph_gloss is not None
+    assert "roots=atl, itia" in lex[0].morph_gloss
+    assert len(ex) == 1
+    assert ex[0].tgt_text == "okatlitih iitzkuin"
+    assert ex[0].src_text == "dio de beber a su perro"

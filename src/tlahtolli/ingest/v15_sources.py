@@ -706,3 +706,138 @@ def parse_dgeiib_textbook_pdf(
             )
         )
     return records
+
+
+_XOCHI_ENTRY_START_RE = re.compile(
+    r"^(?P<head>[A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ,\s'\-]{1,65}?)\s+"
+    r"(?P<pos>(?:s|v|adj|adv|pron|prep|conj|interj|cont|part|suf|pref|dem|num|véa)"
+    r"(?:\.?\s*[a-z0-9,]{0,12})*)\s*[–—-]\s*(?P<rest>.*)$"
+)
+_XOCHI_EJ_RE = re.compile(r"\bEj\.\s*(?P<ej>.+?)(?=\s+(?:R\.|Sin\.|Dícese|Var\.)|$)")
+_XOCHI_ROOT_RE = re.compile(r"\bR\.\s*([^.]+)")
+_XOCHI_TRAIL_META_RE = re.compile(r"\s+(?:R\.|Sin\.|Dícese|Var\.|V\.).*$")
+
+
+def parse_xochitlahtolli_zongolica_text(
+    raw: str,
+    *,
+    source: str = "xochitlahtolli_zongolica_nlv",
+    attribution: str = (
+        "Eutiquio Gerónimo Sánchez, Andrés Hasler Hangert et al., "
+        "Xochitlahtolli / Tlahtolnechikolli: Diccionario nawatl moderno - español "
+        "de la Sierra de Zongolica, Ver. (nlv; research only)."
+    ),
+    license_spdx: SpdxLicense = SpdxLicense.UNKNOWN,
+) -> list[DatasetRecord]:
+    """Parse Xochitlahtolli Sierra de Zongolica (`nlv`) dictionary into lex + `Ej.` pairs."""
+    # Rejoin wrapped dictionary entry lines
+    entries: list[str] = []
+    for raw_line in raw.splitlines():
+        s = raw_line.strip()
+        if not s or s.isdigit() or len(s) <= 2:
+            continue
+        if _XOCHI_ENTRY_START_RE.match(s):
+            entries.append(s)
+        elif re.match(r"^[A-ZÁÉÍÓÚÑ]{2,}\s+véa\.", s):
+            continue
+        elif entries:
+            entries[-1] = f"{entries[-1]} {s}"
+
+    records: list[DatasetRecord] = []
+    seen_lex: set[tuple[str, str]] = set()
+    seen_ex: set[tuple[str, str]] = set()
+
+    for idx, entry in enumerate(entries):
+        flat = normalize_text(re.sub(r"\s+", " ", entry)).strip()
+        m = _XOCHI_ENTRY_START_RE.match(flat)
+        if not m:
+            continue
+        raw_head = m.group("head").strip(" ,.;")
+        pos = m.group("pos").strip(" ,.;")
+        rest = m.group("rest").strip()
+        if pos.lower().startswith("véa") or not rest:
+            continue
+        head_lower = raw_head.lower()
+        if len(head_lower) < 2 or has_ocr_garble(head_lower) or has_ocr_garble(rest):
+            continue
+
+        root_m = _XOCHI_ROOT_RE.search(rest)
+        morph_parts = [f"pos={pos}"]
+        if root_m:
+            morph_parts.append(f"roots={root_m.group(1).strip()}")
+
+        ej_m = _XOCHI_EJ_RE.search(rest)
+        gloss_raw = rest[: ej_m.start()] if ej_m else rest
+        gloss = _XOCHI_TRAIL_META_RE.sub("", gloss_raw).strip(" .;:–—-")
+        if 2 <= len(gloss) <= 240:
+            lkey = (gloss.lower(), head_lower)
+            if lkey not in seen_lex:
+                seen_lex.add(lkey)
+                records.append(
+                    DatasetRecord(
+                        doc_group=f"{source}:lex_{idx // 25:03d}",
+                        tier=Tier.LEXICAL_MORPH,
+                        src_lang=LanguageCode.ES,
+                        tgt_lang=LanguageCode.NAH,
+                        src_text=gloss,
+                        tgt_text=head_lower,
+                        variant=NahuatlVariant.NLV,
+                        orthography=Orthography.INALI,
+                        domain=Domain.DICTIONARY,
+                        source=source,
+                        attribution=attribution,
+                        license=license_spdx,
+                        morph_gloss=" | ".join(morph_parts),
+                    )
+                )
+
+        if ej_m:
+            ej_txt = ej_m.group("ej").strip(" .;")
+            # Format: `okatlitih iitzkuin – dio de beber a su perro`
+            parts = re.split(r"\s+[–—-]\s+", ej_txt, maxsplit=1)
+            if len(parts) == 2:
+                nah_ex = parts[0].strip(" .;")
+                es_ex = parts[1].strip(" .;")
+                if (
+                    len(nah_ex) >= 5
+                    and len(es_ex) >= 5
+                    and not has_ocr_garble(nah_ex)
+                    and not has_ocr_garble(es_ex)
+                ):
+                    ekey = (es_ex.lower(), nah_ex.lower())
+                    if ekey not in seen_ex:
+                        seen_ex.add(ekey)
+                        records.append(
+                            DatasetRecord(
+                                doc_group=f"{source}:ex_{idx // 25:03d}",
+                                tier=Tier.PARALLEL_GOLD,
+                                src_lang=LanguageCode.ES,
+                                tgt_lang=LanguageCode.NAH,
+                                src_text=es_ex,
+                                tgt_text=nah_ex,
+                                variant=NahuatlVariant.NLV,
+                                orthography=Orthography.INALI,
+                                domain=Domain.CONVERSATIONAL,
+                                source=source,
+                                attribution=attribution,
+                                license=license_spdx,
+                                morph_gloss=f"headword={head_lower}",
+                            )
+                        )
+    return records
+
+
+def parse_xochitlahtolli_zongolica_pdf(
+    pdf_path: Path,
+    *,
+    source: str = "xochitlahtolli_zongolica_nlv",
+    license_spdx: SpdxLicense = SpdxLicense.UNKNOWN,
+) -> list[DatasetRecord]:
+    """Parse the born-digital Xochitlahtolli Sierra de Zongolica (`nlv`) PDF dictionary."""
+    raw = subprocess.run(
+        ["pdftotext", "-f", "10", str(pdf_path), "-"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return parse_xochitlahtolli_zongolica_text(raw, source=source, license_spdx=license_spdx)
