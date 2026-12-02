@@ -182,8 +182,9 @@ def _shingles(text: str, k: int = 4) -> set[str]:
 
 def _make_minhash(text: str, num_perm: int) -> MinHash:
     mh = MinHash(num_perm=num_perm)
-    for sh in _shingles(text):
-        mh.update(sh.encode("utf-8"))
+    shingles = _shingles(text)
+    if shingles:
+        mh.update_batch([sh.encode("utf-8") for sh in shingles])
     return mh
 
 
