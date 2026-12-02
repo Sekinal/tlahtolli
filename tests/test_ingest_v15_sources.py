@@ -10,6 +10,10 @@ from tlahtolli.ingest.historical import (
 from tlahtolli.ingest.v15_sources import (
     parse_dgeiib_vocabulario_text,
     parse_florentine_codex_folio_dict,
+    parse_idiez_tlahtolxitlauhcayotl_text,
+    parse_karttunen_analytical_ocr_traces,
+    parse_matias_acatlan_ngu_ocr_traces,
+    parse_mhernandez_huasteca_html,
     parse_xochitlahtolli_zongolica_text,
 )
 from tlahtolli.ocr_traces import OcrTraceRecord
@@ -159,3 +163,36 @@ def test_parse_xochitlahtolli_zongolica_text_extracts_lex_roots_and_examples() -
     assert len(ex) == 1
     assert ex[0].tgt_text == "okatlitih iitzkuin"
     assert ex[0].src_text == "dio de beber a su perro"
+
+
+def test_parse_idiez_mhernandez_karttunen_and_matias() -> None:
+    idiez_sample = (
+        "AHHUECHTLI. tlat. Pitzauhcatl tlen mocahua ipan xihuitl ce yohuatzinco. "
+        '"Eduardo axquinequi quicuiti borroh ica yohuatzinco pampa tlahuel oncah ahhuechtli." '
+        "tlazal. ahhuech-. achi. AH2.\n"
+    )
+    idiez_recs = parse_idiez_tlahtolxitlauhcayotl_text(idiez_sample)
+    assert len(idiez_recs) == 2
+    assert all(
+        r.variant == NahuatlVariant.NHE and r.orthography == Orthography.ACK for r in idiez_recs
+    )
+
+    mhern_html = (
+        "<p><b>a′auiltik</b> <i>pret.</i> Jugó con agua. <i>ej</i>. "
+        "Yaló a′auiltik, ayer jugó con agua.</p>"
+    )
+    mhern_recs = parse_mhernandez_huasteca_html(mhern_html)
+    assert len(mhern_recs) == 2
+    assert any(r.tier == Tier.LEXICAL_MORPH and r.src_text == "Jugó con agua" for r in mhern_recs)
+    assert any(r.tier == Tier.PARALLEL_GOLD and r.tgt_text == "Yaló a′auiltik" for r in mhern_recs)
+
+    kart_md = "CHĀN-TLI pl: -MEH home, residence / la casa (C), residencia (S). See CHĀNTIA."
+    kart_recs = parse_karttunen_analytical_ocr_traces([_trace(46, kart_md)])
+    assert len(kart_recs) == 2
+    assert {r.src_lang for r in kart_recs} == {LanguageCode.EN, LanguageCode.ES}
+    assert kart_recs[0].tgt_text == "chāntli"
+
+    matias_md = "| TLAYACANA | Persona que guía la yunta. |\nMIHLE Milpa."
+    matias_recs = parse_matias_acatlan_ngu_ocr_traces([_trace(30, matias_md)])
+    assert len(matias_recs) == 2
+    assert all(r.variant == NahuatlVariant.NGU for r in matias_recs)

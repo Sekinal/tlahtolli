@@ -21,6 +21,7 @@ import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from tlahtolli.ocr_traces import OcrTraceRecord
 from tlahtolli.orthography import normalize_text
 from tlahtolli.quality import has_ocr_garble
 from tlahtolli.schema import (
@@ -843,3 +844,352 @@ def parse_xochitlahtolli_zongolica_pdf(
         check=True,
     ).stdout
     return parse_xochitlahtolli_zongolica_text(raw, source=source, license_spdx=license_spdx)
+
+
+_IDIEZ_MONO_HEAD_RE = re.compile(
+    r"^(?P<head>[A-ZĀĒĪŌÁÉÍÓÚÑ][A-ZĀĒĪŌÁÉÍÓÚÑ'\-\s]{1,42})\.\s+"
+    r"(?P<pos>tlat|tlach\d?|tlatz|tlac|tlap|toc|ce|tla|ix|pan|mo)\.\s+(?P<rest>.+)$"
+)
+_IDIEZ_QUOTE_RE = re.compile(r"[\"“]([^\"”]{18,340})[\"”]")
+_IDIEZ_META_CUT_RE = re.compile(r"\s+(?:tlazal|achi|panoc|tlapihui|tlaomp|tlaix|tlam|ixc)\.\s.*$")
+
+
+def parse_idiez_tlahtolxitlauhcayotl_text(
+    raw: str,
+    *,
+    source: str = "idiez_tlahtolxitlauhcayotl_nhe",
+    attribution: str = (
+        "John Sullivan, Eduardo de la Cruz Cruz et al. (2016), Tlahtolxitlauhcayotl: "
+        "Chicontepec, Veracruz (IDIEZ / University of Warsaw; research only)."
+    ),
+    license_spdx: SpdxLicense = SpdxLicense.UNKNOWN,
+) -> list[DatasetRecord]:
+    """Parse IDIEZ's monolingual modern Nahuatl dictionary (*Tlahtolxitlauhcayotl*, `nhe`).
+
+    Emits both rich monolingual Nahuatl definitions (`Domain.DICTIONARY`) and quoted
+    contemporary example sentences (`Domain.CONVERSATIONAL`), preserving ACK macrons.
+    """
+    entries: list[str] = []
+    for raw_line in raw.splitlines():
+        s = raw_line.strip()
+        if not s or s.isdigit() or len(s) <= 2:
+            continue
+        # Skip running ALL-CAPS page guidewords without punctuation
+        if re.fullmatch(r"[A-ZĀĒĪŌÁÉÍÓÚÑ\-]{3,35}", s):
+            continue
+        if _IDIEZ_MONO_HEAD_RE.match(s):
+            entries.append(s)
+        elif entries:
+            entries[-1] = f"{entries[-1]} {s}"
+
+    records: list[DatasetRecord] = []
+    seen: set[str] = set()
+
+    for idx, entry in enumerate(entries):
+        flat = normalize_text(re.sub(r"\s+", " ", entry)).strip()
+        m = _IDIEZ_MONO_HEAD_RE.match(flat)
+        if not m:
+            continue
+        head = m.group("head").strip()
+        pos = m.group("pos").strip()
+        body = _IDIEZ_META_CUT_RE.sub("", m.group("rest")).strip()
+        if len(body) < 25 or has_ocr_garble(body) or _es_ratio(body) > 0.16:
+            continue
+
+        # 1. Full entry definition + examples as rich monolingual Nahuatl
+        full_def = f"{head.lower()}: {body}"
+        key_def = full_def.lower()[:120]
+        if key_def not in seen:
+            seen.add(key_def)
+            records.append(
+                DatasetRecord(
+                    doc_group=f"{source}:def_{idx // 20:04d}",
+                    tier=Tier.CPT_MONO,
+                    src_lang=LanguageCode.NAH,
+                    src_text=full_def[:3_000],
+                    variant=NahuatlVariant.NHE,
+                    orthography=Orthography.ACK,
+                    domain=Domain.DICTIONARY,
+                    source=source,
+                    attribution=attribution,
+                    license=license_spdx,
+                    morph_gloss=f"headword={head.lower()}|pos={pos}",
+                )
+            )
+
+        # 2. Standalone contemporary quoted example sentences
+        for q_idx, qm in enumerate(_IDIEZ_QUOTE_RE.finditer(body)):
+            sent = normalize_text(qm.group(1)).strip()
+            if len(sent) < 20 or len(sent.split()) < 4 or _es_ratio(sent) > 0.20:
+                continue
+            qkey = sent.lower()
+            if qkey in seen:
+                continue
+            seen.add(qkey)
+            records.append(
+                DatasetRecord(
+                    doc_group=f"{source}:ex_{idx // 20:04d}",
+                    tier=Tier.CPT_MONO,
+                    src_lang=LanguageCode.NAH,
+                    src_text=sent,
+                    variant=NahuatlVariant.NHE,
+                    orthography=Orthography.ACK,
+                    domain=Domain.CONVERSATIONAL,
+                    source=source,
+                    attribution=attribution,
+                    license=license_spdx,
+                    morph_gloss=f"headword={head.lower()}|ex={q_idx}",
+                )
+            )
+    return records
+
+
+def parse_idiez_tlahtolxitlauhcayotl_pdf(pdf_path: Path) -> list[DatasetRecord]:
+    """Parse the born-digital 644-page IDIEZ *Tlahtolxitlauhcayotl* PDF."""
+    raw = subprocess.run(
+        ["pdftotext", "-f", "15", str(pdf_path), "-"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return parse_idiez_tlahtolxitlauhcayotl_text(raw)
+
+
+_MHERN_P_RE = re.compile(r"<p\b[^>]*>(.*?)</p>", re.IGNORECASE | re.DOTALL)
+_MHERN_HEAD_RE = re.compile(r"<b>\s*(?:<span[^>]*>)?\s*([^<]{2,55}?)\s*(?:</span>)?\s*</b>", re.I)
+_MHERN_EJ_RE = re.compile(
+    r"\bej\.?\s*(?P<ej>.+?)(?=\s*(?:Véase|V\.|[A-ZÁÉÍÓÚ][a-z′']+\s*,\s*pl\.|$))",
+    re.IGNORECASE,
+)
+
+
+def parse_mhernandez_huasteca_html(
+    html_text: str,
+    *,
+    source: str = "mhernandez_huasteca_hidalgo_nhe",
+    attribution: str = (
+        "Marcelino Hernández Beatriz (2009), Vocabulario Náhuatl-Español de la Huasteca "
+        "Hidalguense (mhernandez95.wordpress.com; research only)."
+    ),
+    license_spdx: SpdxLicense = SpdxLicense.UNKNOWN,
+) -> list[DatasetRecord]:
+    """Parse Marcelino Hernández Beatriz's Huasteca Hidalguense (`nhe`) HTML vocabulary."""
+    records: list[DatasetRecord] = []
+    seen_lex: set[tuple[str, str]] = set()
+    seen_ex: set[tuple[str, str]] = set()
+
+    for idx, pm in enumerate(_MHERN_P_RE.finditer(html_text)):
+        inner = pm.group(1)
+        hm = _MHERN_HEAD_RE.search(inner)
+        if not hm:
+            continue
+        head = normalize_text(html_lib.unescape(_TAG_RE.sub("", hm.group(1)))).strip(" .,:;")
+        if not head or len(head) < 2 or len(head.split()) > 3 or head.isupper():
+            continue
+        after_html = inner[hm.end() :]
+        plain = normalize_text(
+            re.sub(r"\s+", " ", html_lib.unescape(_TAG_RE.sub(" ", after_html)))
+        ).strip()
+        if len(plain) < 4 or has_ocr_garble(head) or has_ocr_garble(plain):
+            continue
+
+        # Strip leading POS tags like `v.direc. frec.` / `pret.` / `s.`
+        gloss_body = re.sub(
+            r"^(?:[a-z]{1,6}\.(?:\s*[a-z]{1,6}\.?)*\s+)+", "", plain, flags=re.IGNORECASE
+        ).strip(" .")
+        ej_m = _MHERN_EJ_RE.search(gloss_body)
+        gloss = gloss_body[: ej_m.start()].strip(" .;") if ej_m else gloss_body
+        gloss = re.split(r"\b(?:Véase|pl\.)\b", gloss, maxsplit=1)[0].strip(" .,;")
+        # Strip trailing plural form like `A'auiltijkej`
+        gloss = re.sub(r"\.\s*[A-ZÁÉÍÓÚ][a-z′']+,\s*$", "", gloss).strip(" .,;")
+
+        if 2 <= len(gloss) <= 220 and not gloss.lower().startswith("véase"):
+            lkey = (gloss.lower(), head.lower())
+            if lkey not in seen_lex:
+                seen_lex.add(lkey)
+                records.append(
+                    DatasetRecord(
+                        doc_group=f"{source}:lex_{idx // 25:03d}",
+                        tier=Tier.LEXICAL_MORPH,
+                        src_lang=LanguageCode.ES,
+                        tgt_lang=LanguageCode.NAH,
+                        src_text=gloss,
+                        tgt_text=head,
+                        variant=NahuatlVariant.NHE,
+                        orthography=Orthography.INALI,
+                        domain=Domain.DICTIONARY,
+                        source=source,
+                        attribution=attribution,
+                        license=license_spdx,
+                    )
+                )
+
+        if ej_m:
+            ej_body = ej_m.group("ej").strip(" .;")
+            if "," in ej_body:
+                nah_ex, es_ex = ej_body.split(",", 1)
+                nah_ex = nah_ex.strip(" .;")
+                es_ex = es_ex.strip(" .;")
+                if (
+                    len(nah_ex.split()) >= 2
+                    and len(es_ex.split()) >= 2
+                    and 6 <= len(nah_ex) <= 180
+                    and 6 <= len(es_ex) <= 220
+                    and _es_ratio(nah_ex) <= 0.30
+                    and _es_ratio(es_ex) >= 0.15
+                ):
+                    ekey = (es_ex.lower(), nah_ex.lower())
+                    if ekey not in seen_ex:
+                        seen_ex.add(ekey)
+                        records.append(
+                            DatasetRecord(
+                                doc_group=f"{source}:ex_{idx // 25:03d}",
+                                tier=Tier.PARALLEL_GOLD,
+                                src_lang=LanguageCode.ES,
+                                tgt_lang=LanguageCode.NAH,
+                                src_text=es_ex,
+                                tgt_text=nah_ex,
+                                variant=NahuatlVariant.NHE,
+                                orthography=Orthography.INALI,
+                                domain=Domain.CONVERSATIONAL,
+                                source=source,
+                                attribution=attribution,
+                                license=license_spdx,
+                                morph_gloss=f"headword={head}",
+                            )
+                        )
+    return records
+
+
+_KARTTUNEN_ENTRY_RE = re.compile(
+    r"^(?:\*\*)?(?P<head>[A-ZĀĒĪŌ][A-ZĀĒĪŌ\-().]{1,42})(?:\*\*)?\s+"
+    r"(?:(?P<pos>(?:vt|vi|vrefl|v|adj|adv|part|pref|suf|pl:|nonact\.|pret:)[^\n/]{0,28})\s+)?"
+    r"(?P<en>[^/\n]{3,220})\s*/\s*(?P<es>[^\n]{3,260})$"
+)
+_KARTTUNEN_CITE_RE = re.compile(r"\s*[\[(][^)\]]{1,24}[\])]")
+_MATIAS_ENTRY_RE = re.compile(
+    r"^(?:\*\*)?(?P<head>[A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ,\s'\-]{2,45})(?:\*\*)?\s+(?P<gloss>[A-Za-zÁÉÍÓÚÑáéíóúñ¿¡].{2,220})$"
+)
+
+
+def parse_karttunen_analytical_ocr_traces(
+    traces: list[OcrTraceRecord],
+) -> list[DatasetRecord]:
+    """Parse Frances Karttunen (1983) *Analytical Dictionary of Nahuatl* VLM OCR traces.
+
+    Preserves scientifically verified ACK macrons & saltillos and emits BOTH ``EN -> nci``
+    and ``ES -> nci`` Tier B ``LEXICAL_MORPH`` entries (research_all only).
+    """
+    records: list[DatasetRecord] = []
+    seen: set[tuple[str, str, str]] = set()
+    attribution = "Frances Karttunen (1983), An Analytical Dictionary of Nahuatl (research only)."
+
+    for tr in sorted(traces, key=lambda t: t.page_number):
+        raw = tr.corrected_markdown or tr.raw_markdown
+        if not raw or raw.strip() == "[blank]":
+            continue
+        for blk in re.split(r"\n{2,}", raw):
+            flat = normalize_text(re.sub(r"\s+", " ", blk)).strip()
+            m = _KARTTUNEN_ENTRY_RE.match(flat)
+            if not m:
+                continue
+            head_raw = m.group("head").strip(" .")
+            # Strip Karttunen hyphen/dot markers for surface lemma; keep raw in morph_gloss
+            lemma = re.sub(r"[.\-()]", "", head_raw).lower()
+            pos = (m.group("pos") or "").strip()
+            en_gloss = _KARTTUNEN_CITE_RE.sub("", m.group("en")).replace("*", "").strip(" .,;")
+            es_raw = re.split(r"\bSee\b", m.group("es"), maxsplit=1)[0]
+            es_gloss = _KARTTUNEN_CITE_RE.sub("", es_raw).replace("*", "").strip(" .,;")
+            if len(lemma) < 2 or has_ocr_garble(lemma):
+                continue
+
+            morph = f"seg={head_raw.lower()}" + (f" | pos={pos}" if pos else "")
+            for lang, gloss in ((LanguageCode.EN, en_gloss), (LanguageCode.ES, es_gloss)):
+                if not (2 <= len(gloss) <= 240) or has_ocr_garble(gloss):
+                    continue
+                key = (lang.value, gloss.lower(), lemma)
+                if key in seen:
+                    continue
+                seen.add(key)
+                records.append(
+                    DatasetRecord(
+                        doc_group=f"karttunen_1983:p{tr.page_number:04d}",
+                        tier=Tier.LEXICAL_MORPH,
+                        src_lang=lang,
+                        tgt_lang=LanguageCode.NAH,
+                        src_text=gloss,
+                        tgt_text=lemma,
+                        variant=NahuatlVariant.NCI,
+                        orthography=Orthography.ACK,
+                        domain=Domain.DICTIONARY,
+                        source="karttunen_1983_analytical_dict",
+                        attribution=attribution,
+                        license=SpdxLicense.UNKNOWN,
+                        morph_gloss=morph,
+                    )
+                )
+    return records
+
+
+def parse_matias_acatlan_ngu_ocr_traces(
+    traces: list[OcrTraceRecord],
+) -> list[DatasetRecord]:
+    """Parse Matías Alonso & Medina Lima (1995) Acatlán, Guerrero (`ngu`) Vocabulario OCR traces."""
+    records: list[DatasetRecord] = []
+    seen: set[tuple[str, str]] = set()
+    attribution = (
+        "Marcos Matías Alonso & Constantino Medina Lima (1995), "
+        "Vocabulario náhuatl-castellano de Acatlán, Guerrero (research only)."
+    )
+
+    for tr in sorted(traces, key=lambda t: t.page_number):
+        raw = tr.corrected_markdown or tr.raw_markdown
+        if not raw or raw.strip() == "[blank]":
+            continue
+        for line in raw.splitlines():
+            s = normalize_text(line).strip()
+            if not s or s.startswith("#") or s.isdigit():
+                continue
+            # Handle markdown table rows too: | HEADWORD | Spanish gloss |
+            if s.startswith("|") and s.endswith("|") and "---" not in s:
+                cells = [c.replace("*", "").strip() for c in s.strip("|").split("|")]
+                if len(cells) == 2 and cells[0].isupper() and len(cells[1]) >= 2:
+                    head = cells[0].lower().strip(" .,:;")
+                    gloss = cells[1].strip(" .,:;")
+                else:
+                    continue
+            else:
+                m = _MATIAS_ENTRY_RE.match(s)
+                if not m:
+                    continue
+                head = m.group("head").lower().strip(" .,:;")
+                gloss = m.group("gloss").replace("*", "").strip(" .,:;")
+            if (
+                not (2 <= len(head) <= 60)
+                or not (2 <= len(gloss) <= 220)
+                or head.upper() in {"AGRICULTURA", "INDICE", "VOCABULARIO", "NAHUATL"}
+                or has_ocr_garble(head)
+                or has_ocr_garble(gloss)
+            ):
+                continue
+            key = (gloss.lower(), head)
+            if key in seen:
+                continue
+            seen.add(key)
+            records.append(
+                DatasetRecord(
+                    doc_group=f"matias_1995_acatlan_ngu:p{tr.page_number:04d}",
+                    tier=Tier.LEXICAL_MORPH,
+                    src_lang=LanguageCode.ES,
+                    tgt_lang=LanguageCode.NAH,
+                    src_text=gloss,
+                    tgt_text=head,
+                    variant=NahuatlVariant.NGU,
+                    orthography=Orthography.TRADITIONAL,
+                    domain=Domain.DICTIONARY,
+                    source="matias_1995_acatlan_ngu",
+                    attribution=attribution,
+                    license=SpdxLicense.UNKNOWN,
+                )
+            )
+    return records
