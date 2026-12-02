@@ -539,6 +539,176 @@ def parse_arenas_1728_ocr_traces(
     return records
 
 
+_CONF_SPLIT_RE = re.compile(
+    r"(?m)^\s*(?:#{1,4}\s*)?(?:\*\*)?"
+    r"(?:Castellano|Español|Spanish|Columna\s+derecha|Right\s+column)"
+    r"(?:\*\*)?\s*:?\s*$",
+    re.IGNORECASE,
+)
+_CONF_HEADER_RE = re.compile(
+    r"^(?:❧.*❧|Confessionario\b.*|en\s+lengua\s+Mexicana.*|"
+    r"(?:#{1,4}\s*)?(?:\*\*)?(?:Nahuatl|Náhuatl|Mexicana|Columna\s+izquierda|Left\s+column)"
+    r"(?:\*\*)?\s*:?)$",
+    re.IGNORECASE,
+)
+
+
+def _clean_confessionario_chunk(chunk: str) -> str:
+    kept: list[str] = []
+    for line in chunk.splitlines():
+        s = line.strip()
+        if not s or _CONF_HEADER_RE.match(s) or s.isdigit():
+            continue
+        kept.append(s)
+    joined = "\n".join(kept)
+    joined = re.sub(r"-\s*\n\s*", "", joined)
+    return joined
+
+
+def _extract_pilcrow_blocks(text: str) -> list[str]:
+    if "¶" not in text:
+        return []
+    blocks: list[str] = []
+    for part in text.split("¶")[1:]:
+        cleaned = normalize_text(re.sub(r"\s+", " ", part)).strip()
+        if len(cleaned) >= 18:
+            blocks.append(cleaned)
+    return blocks
+
+
+def parse_colonial_confessionario_ocr_traces(
+    traces: list[OcrTraceRecord],
+    *,
+    source: str,
+    attribution: str,
+) -> list[DatasetRecord]:
+    """Parse 16th-17th c. Public-Domain facing-column Confessionarios (`ES <-> nci`)."""
+    records: list[DatasetRecord] = []
+    seen_par: set[tuple[str, str]] = set()
+    seen_mono: set[str] = set()
+    es_stops = frozenset(
+        {"de", "la", "el", "los", "las", "que", "por", "para", "con", "una", "del"}
+    )
+
+    def _es_ratio(txt: str) -> float:
+        ws = re.findall(r"[a-zA-Záéíóúñ]+", txt.lower())
+        return sum(1 for w in ws if w in es_stops) / max(1, len(ws))
+
+    for tr in sorted(traces, key=lambda t: t.page_number):
+        raw = tr.corrected_markdown or tr.raw_markdown
+        if not raw or raw.strip() == "[blank]":
+            continue
+        doc_group = f"{source}:p_{tr.page_number // 6:02d}"
+        # Pass 1: Markdown 2-column parallel tables `| Nahuatl | Spanish |`
+        table_found = False
+        for line in raw.splitlines():
+            s = line.strip()
+            if not (s.startswith("|") and s.endswith("|")) or "---" in s:
+                continue
+            parts = [c.strip() for c in s.strip("|").split("|")]
+            if len(parts) != 2:
+                continue
+            left = _clean_arenas_cell(parts[0])
+            right = _clean_arenas_cell(parts[1])
+            if len(left) < 12 or len(right) < 12:
+                continue
+            l_es, r_es = _es_ratio(left), _es_ratio(right)
+            if l_es < 0.14 and r_es >= 0.14:
+                nah_txt, es_txt = left, right
+            elif r_es < 0.14 and l_es >= 0.14:
+                es_txt, nah_txt = left, right
+            else:
+                continue
+            table_found = True
+            key = (es_txt.lower(), nah_txt.lower())
+            if key not in seen_par:
+                seen_par.add(key)
+                records.append(
+                    DatasetRecord(
+                        doc_group=doc_group,
+                        tier=Tier.PARALLEL_SILVER,
+                        src_lang=LanguageCode.ES,
+                        tgt_lang=LanguageCode.NAH,
+                        src_text=es_txt,
+                        tgt_text=nah_txt,
+                        variant=NahuatlVariant.NCI,
+                        orthography=Orthography.TRADITIONAL,
+                        domain=Domain.HISTORICAL,
+                        source=source,
+                        attribution=attribution,
+                        license=SpdxLicense.PUBLIC_DOMAIN,
+                        morph_gloss=f"page={tr.page_number}",
+                    )
+                )
+        if table_found:
+            continue
+
+        m_split = _CONF_SPLIT_RE.search(raw)
+        if m_split:
+            left_clean = _clean_confessionario_chunk(raw[: m_split.start()])
+            right_clean = _clean_confessionario_chunk(raw[m_split.end() :])
+            left_p = _extract_pilcrow_blocks(left_clean)
+            right_p = _extract_pilcrow_blocks(right_clean)
+            if left_p and len(left_p) == len(right_p):
+                for lp, rp in zip(left_p, right_p, strict=True):
+                    l_es, r_es = _es_ratio(lp), _es_ratio(rp)
+                    if l_es < 0.14 and r_es >= 0.14:
+                        nah_txt, es_txt = lp, rp
+                    elif r_es < 0.14 and l_es >= 0.14:
+                        es_txt, nah_txt = lp, rp
+                    else:
+                        continue
+                    key = (es_txt.lower(), nah_txt.lower())
+                    if key in seen_par:
+                        continue
+                    seen_par.add(key)
+                    records.append(
+                        DatasetRecord(
+                            doc_group=doc_group,
+                            tier=Tier.PARALLEL_SILVER,
+                            src_lang=LanguageCode.ES,
+                            tgt_lang=LanguageCode.NAH,
+                            src_text=es_txt,
+                            tgt_text=nah_txt,
+                            variant=NahuatlVariant.NCI,
+                            orthography=Orthography.TRADITIONAL,
+                            domain=Domain.HISTORICAL,
+                            source=source,
+                            attribution=attribution,
+                            license=SpdxLicense.PUBLIC_DOMAIN,
+                            morph_gloss=f"page={tr.page_number}",
+                        )
+                    )
+                continue
+
+            # Non-matching pilcrow counts: keep clean Nahuatl column as CPT_MONO
+            nah_col = left_clean if _es_ratio(left_clean) < _es_ratio(right_clean) else right_clean
+            for para in re.split(r"\n{2,}", nah_col):
+                p_clean = normalize_text(re.sub(r"\s+", " ", para.replace("¶", ""))).strip()
+                if len(p_clean) < 60 or _es_ratio(p_clean) > 0.13:
+                    continue
+                low = p_clean.lower()
+                if low in seen_mono:
+                    continue
+                seen_mono.add(low)
+                records.append(
+                    DatasetRecord(
+                        doc_group=doc_group,
+                        tier=Tier.CPT_MONO,
+                        src_lang=LanguageCode.NAH,
+                        src_text=p_clean[:3_500],
+                        variant=NahuatlVariant.NCI,
+                        orthography=Orthography.TRADITIONAL,
+                        domain=Domain.HISTORICAL,
+                        source=source,
+                        attribution=attribution,
+                        license=SpdxLicense.PUBLIC_DOMAIN,
+                        morph_gloss=f"page={tr.page_number}",
+                    )
+                )
+    return records
+
+
 _WS_TEMPLATE_RE = re.compile(r"\{\{[^}]*\}\}")
 _WS_HTML_RE = re.compile(r"<[^>]+>")
 _WS_LINK_RE = re.compile(r"\[\[(?:[^|\]]*\|)?([^\]]+)\]\]")

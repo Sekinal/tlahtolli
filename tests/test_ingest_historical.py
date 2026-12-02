@@ -8,6 +8,7 @@ from tlahtolli.ingest.historical import (
     parse_arenas_1728_ocr_traces,
     parse_brinton_anp_vocabulary,
     parse_brinton_rig_veda_glossary,
+    parse_colonial_confessionario_ocr_traces,
     parse_molina_ocr_trace,
     parse_simeon_1885_ocr_traces,
 )
@@ -211,3 +212,29 @@ def test_parse_brinton_rig_veda_and_simeon_1885_pd(tmp_path: Path) -> None:
     assert ar_recs[2].src_text == "No tengas miedo"
     assert ar_recs[2].tgt_text == "AHMO ximomauhti"
     assert ar_recs[2].license == SpdxLicense.PUBLIC_DOMAIN
+
+    conf = OcrTraceRecord(
+        source="molina_1565_confessionario_breve_pd",
+        source_pdf="molina_1565.pdf",
+        page_number=16,
+        dpi=130,
+        image_relpath="images/p0016.jpg",
+        image_sha256="f" * 64,
+        teacher_model="gpt-6.2-sol",
+        raw_markdown=(
+            "**Nahuatl**\n\n"
+            "¶ Cuix ticneltocac in temictli?\n\n"
+            "¶ Cuix ica oticqua tlacatecolotl yuen?\n\n"
+            "**Castellano**\n\n"
+            "¶ Creiste en los sueños de la noche?\n\n"
+            "¶ Comiste alguna vez la ofrenda del demonio?\n"
+        ),
+    )
+    conf_recs = parse_colonial_confessionario_ocr_traces(
+        [conf], source="molina_1565_pd", attribution="Molina 1565"
+    )
+    assert len(conf_recs) == 2
+    assert conf_recs[0].tier == Tier.PARALLEL_SILVER
+    assert "sueños" in conf_recs[0].src_text
+    assert "temictli" in (conf_recs[0].tgt_text or "")
+    assert conf_recs[0].license == SpdxLicense.PUBLIC_DOMAIN
