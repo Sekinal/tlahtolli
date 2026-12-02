@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from tlahtolli.ingest.historical import (
+    parse_cortes_1765_guadalajara_ocr_traces,
     parse_robelo_toponyms_ocr_traces,
     parse_simeon_1889_chimalpahin_ocr_traces,
 )
@@ -124,3 +125,16 @@ def test_parse_simeon_1889_chimalpahin_and_robelo_toponyms() -> None:
     assert rob_recs[0].tgt_text == "Atexcapa"
     assert rob_recs[0].src_text == "En el espejo de agua"
     assert rob_recs[0].license == SpdxLicense.PUBLIC_DOMAIN
+
+    cortes_md = (
+        "Contentar.\n*Iolalia.*\n\n"
+        "Oy, ha tres dias.\n*Axcan iei tonalme.*\n\n"
+        "*Quizá con enojo, ó impaciencia les has deseado alguna cosa mala?* "
+        "Azo ica qualanilizt, nozo ica impaciencia otiquin quelehuili te cosa amoqualli?"
+    )
+    cortes_recs = parse_cortes_1765_guadalajara_ocr_traces([_trace(90, cortes_md)])
+    assert len(cortes_recs) == 3
+    assert any(r.tier == Tier.LEXICAL_MORPH and r.tgt_text == "Iolalia" for r in cortes_recs)
+    assert any(
+        r.tier == Tier.PARALLEL_GOLD and "qualanilizt" in (r.tgt_text or "") for r in cortes_recs
+    )

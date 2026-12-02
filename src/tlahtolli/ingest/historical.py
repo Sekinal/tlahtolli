@@ -584,6 +584,16 @@ def _extract_pilcrow_blocks(text: str) -> list[str]:
     return blocks
 
 
+_ES_STOPWORDS = frozenset(
+    {"de", "la", "el", "los", "las", "que", "por", "para", "con", "una", "del", "has", "les", "en"}
+)
+
+
+def _es_ratio(txt: str) -> float:
+    ws = re.findall(r"[a-zA-Záéíóúñ]+", txt.lower())
+    return sum(1 for w in ws if w in _ES_STOPWORDS) / max(1, len(ws))
+
+
 def parse_colonial_confessionario_ocr_traces(
     traces: list[OcrTraceRecord],
     *,
@@ -594,13 +604,6 @@ def parse_colonial_confessionario_ocr_traces(
     records: list[DatasetRecord] = []
     seen_par: set[tuple[str, str]] = set()
     seen_mono: set[str] = set()
-    es_stops = frozenset(
-        {"de", "la", "el", "los", "las", "que", "por", "para", "con", "una", "del"}
-    )
-
-    def _es_ratio(txt: str) -> float:
-        ws = re.findall(r"[a-zA-Záéíóúñ]+", txt.lower())
-        return sum(1 for w in ws if w in es_stops) / max(1, len(ws))
 
     for tr in sorted(traces, key=lambda t: t.page_number):
         raw = tr.corrected_markdown or tr.raw_markdown
@@ -1136,4 +1139,105 @@ def parse_robelo_toponyms_ocr_traces(
                     morph_gloss=body[:260] if m_sig else None,
                 )
             )
+    return records
+
+
+_CORTES_INLINE_Q_RE = re.compile(r"^\*([^*]{12,320})\*\s+([^*]{12,360})$")
+_CORTES_ITALIC_LINE_RE = re.compile(r"^\*([^*]{2,160})\*$")
+
+
+def parse_cortes_1765_guadalajara_ocr_traces(
+    traces: list[OcrTraceRecord],
+) -> list[DatasetRecord]:
+    """Parse Cortés y Zedeño (1765) Guadalajara Western Nahuatl Vocabulario & Confessionario.
+
+    - Vocabulario section: Spanish line followed by italicized ``*Nahuatl.*`` line
+      (``LEXICAL_MORPH``, ``Public-Domain``).
+    - Confessionario section: italicized ``*Spanish question?* Nahuatl translation?`` pairs
+      (``PARALLEL_GOLD``, ``Public-Domain``).
+    """
+    records: list[DatasetRecord] = []
+    seen: set[tuple[str, str]] = set()
+    attribution = (
+        "Gerónimo Tomás de Aquino Cortés y Zedeño (1765), Arte, vocabulario y confessionario "
+        "en el idioma mexicano (Obispado de Guadalajara), Public Domain "
+        "(Archive.org artevocabularioy00cort)."
+    )
+
+    for tr in sorted(traces, key=lambda t: t.page_number):
+        raw = tr.corrected_markdown or tr.raw_markdown
+        if not raw or raw.strip() == "[blank]":
+            continue
+        doc_group = f"cortes_1765_guadalajara:p{tr.page_number:04d}"
+
+        # Pass 1: Inline italicized `*Spanish* Nahuatl` parallel sentences (Confessionario)
+        for blk in re.split(r"\n{2,}", raw):
+            flat = normalize_text(re.sub(r"\s+", " ", blk)).strip()
+            m_q = _CORTES_INLINE_Q_RE.match(flat)
+            if m_q:
+                es_t = m_q.group(1).strip()
+                nah_t = m_q.group(2).strip()
+                if _es_ratio(es_t) >= 0.22 and _es_ratio(nah_t) <= 0.22:
+                    key = (es_t.lower(), nah_t.lower())
+                    if key not in seen:
+                        seen.add(key)
+                        records.append(
+                            DatasetRecord(
+                                doc_group=doc_group,
+                                tier=Tier.PARALLEL_GOLD,
+                                src_lang=LanguageCode.ES,
+                                tgt_lang=LanguageCode.NAH,
+                                src_text=es_t,
+                                tgt_text=nah_t,
+                                variant=NahuatlVariant.NCI,
+                                orthography=Orthography.TRADITIONAL,
+                                domain=Domain.HISTORICAL,
+                                source="cortes_1765_guadalajara_pd",
+                                attribution=attribution,
+                                license=SpdxLicense.PUBLIC_DOMAIN,
+                                morph_gloss=f"page={tr.page_number}|western_guadalajara",
+                            )
+                        )
+
+        # Pass 2: Vocabulario two-line pairs (`Spanish.` + `*Nahuatl.*`)
+        lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+        idx = 0
+        while idx + 1 < len(lines):
+            cur = lines[idx]
+            nxt = lines[idx + 1]
+            m_it = _CORTES_ITALIC_LINE_RE.match(nxt)
+            if (
+                m_it
+                and not cur.startswith(("#", "*", "**", "|"))
+                and not cur.isdigit()
+                and not re.match(r"^[A-Z]\.\s*ant[eé]\s+[A-Z]", cur, re.IGNORECASE)
+            ):
+                es_t = normalize_text(re.sub(r"\*[^*]+\*", "", cur)).strip(" .,:;")
+                nah_t = normalize_text(
+                    re.sub(r"([a-zA-Z])-\s*([a-z])", r"\1\2", m_it.group(1))
+                ).strip(" .,:;")
+                if 2 <= len(es_t) <= 140 and 2 <= len(nah_t) <= 140:
+                    key = (es_t.lower(), nah_t.lower())
+                    if key not in seen:
+                        seen.add(key)
+                        records.append(
+                            DatasetRecord(
+                                doc_group=doc_group,
+                                tier=Tier.LEXICAL_MORPH,
+                                src_lang=LanguageCode.ES,
+                                tgt_lang=LanguageCode.NAH,
+                                src_text=es_t,
+                                tgt_text=nah_t,
+                                variant=NahuatlVariant.NCI,
+                                orthography=Orthography.TRADITIONAL,
+                                domain=Domain.DICTIONARY,
+                                source="cortes_1765_guadalajara_pd",
+                                attribution=attribution,
+                                license=SpdxLicense.PUBLIC_DOMAIN,
+                                morph_gloss=f"page={tr.page_number}|western_guadalajara",
+                            )
+                        )
+                idx += 2
+            else:
+                idx += 1
     return records
