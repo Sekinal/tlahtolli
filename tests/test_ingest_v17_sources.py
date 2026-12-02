@@ -15,6 +15,7 @@ from tlahtolli.ingest.v17_sources import (
     parse_olmos_v_rtf_zip,
     parse_opus_moses_zip,
     parse_thouvenot_htm_dir,
+    parse_trilingual_table_pd_ocr_traces,
     parse_unam_gdn_dir,
     parse_unam_temoa_dir,
     parse_wikimedia_incubator_json,
@@ -232,3 +233,30 @@ def test_parse_unam_temoa_dir(tmp_path: Path) -> None:
     assert len(recs) == 1
     assert recs[0].domain == Domain.HISTORICAL
     assert recs[0].variant == NahuatlVariant.NCI
+
+
+def test_parse_trilingual_table_pd_ocr_traces(tmp_path: Path) -> None:
+    p = tmp_path / "tri.jsonl"
+    rec = OcrTraceRecord(
+        source="arenas_1862_test",
+        source_pdf="arenas.pdf",
+        page_number=25,
+        dpi=130,
+        image_relpath="pages/p25.jpg",
+        image_sha256="3" * 64,
+        teacher_model="gpt-6.2-sol",
+        raw_markdown=(
+            "| Français | Español | Mexicain |\n|---|---|---|\n| Arbre. | Arbol. | Quahuitl. |\n"
+        ),
+        variant=NahuatlVariant.NCI,
+        orthography=Orthography.TRADITIONAL,
+        license=SpdxLicense.PUBLIC_DOMAIN,
+        attribution="Arenas 1862 PD",
+    )
+    p.write_text(rec.model_dump_json() + "\n", encoding="utf-8")
+    out = parse_trilingual_table_pd_ocr_traces(
+        p, source="arenas_1862_test", attribution="Arenas 1862 PD"
+    )
+    assert len(out) == 2
+    assert {r.tgt_lang for r in out} == {LanguageCode.ES, LanguageCode.FR}
+    assert all(r.src_text == "Quahuitl." for r in out)

@@ -1081,3 +1081,92 @@ def parse_unam_temoa_dir(temoa_dir: Path) -> list[DatasetRecord]:
 # Public aliases for downstream v1.7/v1.8 modules
 is_strict_nahuatl = _is_strict_nahuatl
 nah_token_ratio = _nah_token_ratio
+
+
+def parse_trilingual_table_pd_ocr_traces(
+    traces_jsonl: Path,
+    *,
+    source: str,
+    attribution: str,
+    domain: Domain = Domain.DICTIONARY,
+    license_spdx: SpdxLicense = SpdxLicense.PUBLIC_DOMAIN,
+) -> list[DatasetRecord]:
+    """Parse 3-column trilingual ``| FR | ES | NAH |`` PD OCR traces (e.g., Arenas 1862).
+
+    Emits both ``NAH -> ES`` and ``NAH -> FR`` lexical/parallel records.
+    """
+    if not traces_jsonl.exists():
+        return []
+    records: list[DatasetRecord] = []
+    seen: set[tuple[str, str, str]] = set()
+    hdr_words = {
+        "nahuatl",
+        "náhuatl",
+        "mexicano",
+        "mexicain",
+        "español",
+        "espanol",
+        "castellano",
+        "français",
+        "francais",
+    }
+
+    for raw_line in traces_jsonl.read_text(encoding="utf-8", errors="replace").splitlines():
+        if not raw_line.strip():
+            continue
+        trace = OcrTraceRecord.model_validate_json(raw_line)
+        text = trace.corrected_markdown or trace.raw_markdown or ""
+        for ln in text.splitlines():
+            st = ln.strip()
+            if not (st.startswith("|") and st.endswith("|")):
+                continue
+            cells = [
+                normalize_text(re.sub(r"[*_`]", "", c).strip()) for c in st.strip("|").split("|")
+            ]
+            if len(cells) < 3 or all(set(c) <= set("-: ") for c in cells):
+                continue
+            fr, es, nah = cells[0], cells[1], cells[2]
+            if (
+                not nah
+                or len(nah) < 2
+                or nah.lower() in hdr_words
+                or has_ocr_garble(nah)
+                or _stopword_ratio(nah, _ES_STOPWORDS) > 0.20
+                or _stopword_ratio(nah, _FR_STOPWORDS) > 0.20
+            ):
+                continue
+            for tgt, tlang in ((es, LanguageCode.ES), (fr, LanguageCode.FR)):
+                if (
+                    not tgt
+                    or len(tgt) < 2
+                    or tgt.lower() in hdr_words
+                    or has_ocr_garble(tgt)
+                    or tgt.lower() == nah.lower()
+                ):
+                    continue
+                key = (nah.lower(), tgt.lower(), tlang.value)
+                if key in seen:
+                    continue
+                seen.add(key)
+                tier = (
+                    Tier.PARALLEL_GOLD
+                    if len(nah.split()) >= 4 and len(tgt.split()) >= 4
+                    else Tier.LEXICAL_MORPH
+                )
+                records.append(
+                    DatasetRecord(
+                        doc_group=f"{source}_p{trace.page_number // 10}",
+                        tier=tier,
+                        src_lang=LanguageCode.NAH,
+                        tgt_lang=tlang,
+                        src_text=nah,
+                        tgt_text=tgt,
+                        variant=NahuatlVariant.NCI,
+                        orthography=Orthography.TRADITIONAL,
+                        domain=domain,
+                        source=source,
+                        license=license_spdx,
+                        attribution=attribution,
+                    )
+                )
+    return records
