@@ -259,6 +259,13 @@ def _stopword_ratio(text: str, stopwords: frozenset[str]) -> float:
     return sum(1 for t in toks if t in stopwords) / len(toks)
 
 
+# Public aliases for reuse by downstream ingestors.
+ES_STOPWORDS = _ES_STOPWORDS
+EN_STOPWORDS = _EN_STOPWORDS
+NAH_MARKERS = _NAH_MARKERS
+stopword_ratio = _stopword_ratio
+
+
 def _is_clean_nahuatl(text: str, *, min_words: int = 3) -> bool:
     words = text.split()
     if len(words) < min_words:
