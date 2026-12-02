@@ -793,14 +793,16 @@ def parse_xochitlahtolli_zongolica_text(
 
         if ej_m:
             ej_txt = ej_m.group("ej").strip(" .;")
-            # Format: `okatlitih iitzkuin – dio de beber a su perro`
-            parts = re.split(r"\s+[–—-]\s+", ej_txt, maxsplit=1)
-            if len(parts) == 2:
+            # Handle semicolon-separated examples: `a – es_a; b – es_b`
+            for sub_ej in ej_txt.split(";"):
+                parts = re.split(r"\s+[–—-]\s+", sub_ej.strip(), maxsplit=1)
+                if len(parts) != 2:
+                    continue
                 nah_ex = parts[0].strip(" .;")
                 es_ex = parts[1].strip(" .;")
                 if (
-                    len(nah_ex) >= 5
-                    and len(es_ex) >= 5
+                    4 <= len(nah_ex) <= 180
+                    and 4 <= len(es_ex) <= 220
                     and not has_ocr_garble(nah_ex)
                     and not has_ocr_garble(es_ex)
                 ):
@@ -835,7 +837,7 @@ def parse_xochitlahtolli_zongolica_pdf(
 ) -> list[DatasetRecord]:
     """Parse the born-digital Xochitlahtolli Sierra de Zongolica (`nlv`) PDF dictionary."""
     raw = subprocess.run(
-        ["pdftotext", "-f", "10", str(pdf_path), "-"],
+        ["pdftotext", "-f", "16", str(pdf_path), "-"],
         capture_output=True,
         text=True,
         check=True,
