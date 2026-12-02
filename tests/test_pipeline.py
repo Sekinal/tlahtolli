@@ -119,3 +119,41 @@ def test_apache2_build_filters_non_permissive_and_exports_parquet(tmp_path: Path
     card = report.card_path.read_text(encoding="utf-8")
     assert "license: apache-2.0" in card
     assert "Tlahtolli Contributors (Apache-2.0)" in card
+
+
+def test_build_dataset_excludes_external_eval_holdout(tmp_path: Path) -> None:
+    holdout_dir = tmp_path / "eval_holdout" / "americasnlp2021"
+    holdout_dir.mkdir(parents=True)
+    (holdout_dir / "dev.nah").write_text(
+        "Kwali tonali, kenijkatsa timetski aman ipan altepetl?\n", encoding="utf-8"
+    )
+    records = [
+        DatasetRecord(
+            doc_group="g1",
+            tier=Tier.CPT_MONO,
+            src_lang=LanguageCode.NAH,
+            src_text="Cualli tonalli, quenijkatsa timetski aman ipan altepetl?",
+            variant=NahuatlVariant.NHE,
+            source="test_src",
+            license=SpdxLicense.APACHE_2_0,
+        ),
+        DatasetRecord(
+            doc_group="g2",
+            tier=Tier.CPT_MONO,
+            src_lang=LanguageCode.NAH,
+            src_text="Titokaskeh tlayoli achto tlen kiawitl ipan toaltepew.",
+            variant=NahuatlVariant.NHE,
+            source="test_src",
+            license=SpdxLicense.APACHE_2_0,
+        ),
+    ]
+    rep = build_dataset(
+        records,
+        output_dir=tmp_path / "out",
+        config=BuildConfig(
+            profile=ReleaseProfile.APACHE2,
+            exclude_holdout_dir=tmp_path / "eval_holdout",
+        ),
+    )
+    assert rep.holdout_dropped == 1
+    assert rep.train_count + rep.dev_count + rep.test_count == 1

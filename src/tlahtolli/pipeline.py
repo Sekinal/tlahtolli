@@ -10,6 +10,7 @@ from typing import Any
 import orjson
 
 from tlahtolli.ingest.base import write_records_jsonl, write_records_parquet
+from tlahtolli.orthography import dedup_key, normalize_text
 from tlahtolli.quality import (
     QualityFilterConfig,
     deduplicate_records,
@@ -18,6 +19,34 @@ from tlahtolli.quality import (
     split_by_doc_group,
 )
 from tlahtolli.schema import DatasetRecord, ReleaseProfile
+
+
+def load_holdout_keys(holdout_dir: Path, *, min_chars: int = 16) -> tuple[set[str], set[str]]:
+    """Load normalized lowercase and cross-orthography ``dedup_key`` sets from a holdout dir."""
+    raw_keys: set[str] = set()
+    ortho_keys: set[str] = set()
+    if not holdout_dir.exists():
+        return raw_keys, ortho_keys
+    for path in sorted(holdout_dir.rglob("*")):
+        if not path.is_file() or path.suffix.lower() not in {
+            ".txt",
+            ".nah",
+            ".es",
+            ".en",
+            ".tsv",
+            ".csv",
+            ".jsonl",
+        }:
+            continue
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            for cell in (line, *line.split("\t")):
+                norm = " ".join(normalize_text(cell).lower().split())
+                if len(norm) >= min_chars:
+                    raw_keys.add(norm)
+                    dk = dedup_key(norm)
+                    if len(dk) >= min_chars:
+                        ortho_keys.add(dk)
+    return raw_keys, ortho_keys
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,6 +61,7 @@ class BuildConfig:
     test_ratio: float = 0.05
     seed: int = 42
     write_jsonl: bool = True
+    exclude_holdout_dir: Path | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +80,7 @@ class BuildReport:
     output_dir: Path
     manifest_path: Path
     card_path: Path
+    holdout_dropped: int = 0
 
 
 def _count_field(records: list[DatasetRecord], attr: str) -> dict[str, int]:
@@ -158,6 +189,20 @@ def build_dataset(
     quality_kept = [rec for rec in enriched if passes_quality_gate(rec, cfg.quality)]
     quality_dropped = len(enriched) - len(quality_kept)
 
+    # 2b. Zero-leakage external eval holdout barrier (e.g., AmericasNLP / BOUQuET)
+    holdout_dropped = 0
+    if cfg.exclude_holdout_dir is not None:
+        raw_h, ortho_h = load_holdout_keys(cfg.exclude_holdout_dir)
+        if raw_h or ortho_h:
+            clean_kept: list[DatasetRecord] = []
+            for rec in quality_kept:
+                nah_norm = " ".join(normalize_text(rec.nahuatl_text).lower().split())
+                if nah_norm in raw_h or dedup_key(nah_norm) in ortho_h:
+                    holdout_dropped += 1
+                    continue
+                clean_kept.append(rec)
+            quality_kept = clean_kept
+
     # 3. Cross-orthography exact + MinHash near-deduplication
     dedup = deduplicate_records(
         quality_kept,
@@ -190,6 +235,7 @@ def build_dataset(
         "input_count": len(records),
         "license_dropped": license_dropped,
         "quality_dropped": quality_dropped,
+        "holdout_dropped": holdout_dropped,
         "exact_dedup_dropped": dedup.exact_dropped,
         "near_dedup_dropped": dedup.near_dropped,
         "splits": {
@@ -233,4 +279,5 @@ def build_dataset(
         output_dir=output_dir,
         manifest_path=manifest_path,
         card_path=card_path,
+        holdout_dropped=holdout_dropped,
     )
