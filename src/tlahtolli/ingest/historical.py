@@ -48,6 +48,10 @@ ROBELO_1904_ATTRIBUTION = (
     "Cecilio A. Robelo (1904), Diccionario de aztequismos, "
     "Public Domain (Internet Archive diccionariodeazt00robeuoft)."
 )
+SIMEON_1889_CHIMALPAHIN_ATTRIBUTION = (
+    "Rémi Siméon (1889), Annales de Domingo Francisco de San Antón Muñón Chimalpahin "
+    "Quauhtlehuanitzin (6e et 7e relations), Public Domain (Archive.org annalesdedoming00simgoog)."
+)
 
 _MOLINA_HEADER_RE = re.compile(
     r"^(?:#+\s*)?[A-ZÇÑ]\s+ANTE\s+[A-Z,\s]+(?:\d+)?\.?$",
@@ -879,6 +883,257 @@ def parse_robelo_1904_ocr_traces(traces: list[OcrTraceRecord]) -> list[DatasetRe
                     attribution=ROBELO_1904_ATTRIBUTION,
                     license=SpdxLicense.PUBLIC_DOMAIN,
                     morph_gloss=morph_gloss,
+                )
+            )
+    return records
+
+
+_FR_STOPWORDS = frozenset(
+    {
+        "le",
+        "la",
+        "les",
+        "de",
+        "du",
+        "des",
+        "un",
+        "une",
+        "et",
+        "en",
+        "dans",
+        "qui",
+        "que",
+        "pour",
+        "avec",
+        "sur",
+        "par",
+        "est",
+        "sont",
+        "fut",
+        "furent",
+        "avait",
+        "était",
+        "il",
+        "ils",
+        "elle",
+        "elles",
+        "on",
+        "son",
+        "sa",
+        "ses",
+        "leur",
+        "leurs",
+        "ce",
+        "cette",
+        "ces",
+        "au",
+        "aux",
+        "année",
+        "alors",
+        "mais",
+        "pas",
+        "ne",
+        "se",
+        "tout",
+        "tous",
+        "nous",
+        "vous",
+    }
+)
+_SUP_DIGIT_RE = re.compile(r"[¹²³⁴⁵⁶⁷⁸⁹⁰]+")
+_CHIM_HYPHEN_RE = re.compile(r"([A-Za-zÀ-ÖØ-öø-ÿÇç])-\s+([a-zà-öø-ÿç])")
+_ROBELO_TOPO_HEAD_RE = re.compile(r"^\*\*([A-Za-zÁÉÍÓÚÑáéíóúñüÇç'\-\s]{2,48})\.?\*\*\s*(.+)$")
+_ROBELO_SIGNIFICA_RE = re.compile(r"significa\s*:?\s*[«\"“]([^»\"”]{3,240})[»\"”]", re.IGNORECASE)
+
+
+def _fr_ratio(text: str) -> float:
+    words = [w.lower() for w in re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿ']+", text)]
+    if not words:
+        return 0.0
+    return sum(1 for w in words if w in _FR_STOPWORDS) / len(words)
+
+
+def _clean_chimalpahin_para(raw: str) -> str:
+    txt = _CHIM_HYPHEN_RE.sub(r"\1\2", raw)
+    txt = _SUP_DIGIT_RE.sub("", txt)
+    txt = re.sub(r"\s+", " ", txt.replace("*", ""))
+    return normalize_text(txt).strip()
+
+
+def parse_simeon_1889_chimalpahin_ocr_traces(
+    traces: list[OcrTraceRecord],
+) -> list[DatasetRecord]:
+    """Parse Rémi Siméon's (1889) Public-Domain Chimalpahin Nahuatl <-> French parallel OCR traces.
+
+    Supports both alternating Nahuatl / italicized French paragraph blocks and 2-column Markdown
+    tables, emitting Public-Domain ``PARALLEL_GOLD`` (``FR -> nci``) plus ``CPT_MONO`` fallback.
+    """
+    records: list[DatasetRecord] = []
+    seen_par: set[tuple[str, str]] = set()
+    seen_mono: set[str] = set()
+
+    for tr in sorted(traces, key=lambda t: t.page_number):
+        raw = tr.corrected_markdown or tr.raw_markdown
+        if not raw or raw.strip() == "[blank]":
+            continue
+        doc_group = f"simeon_1889_chimalpahin:p{tr.page_number:04d}"
+
+        # Pass 1: Markdown 2-column tables
+        table_hit = False
+        for line in raw.splitlines():
+            s = line.strip()
+            if not (s.startswith("|") and s.endswith("|")) or "---" in s:
+                continue
+            cells = [_clean_chimalpahin_para(c) for c in s.strip("|").split("|")]
+            if len(cells) != 2 or len(cells[0]) < 25 or len(cells[1]) < 25:
+                continue
+            r0, r1 = _fr_ratio(cells[0]), _fr_ratio(cells[1])
+            if r0 <= 0.12 and r1 >= 0.22:
+                nah_t, fr_t = cells[0], cells[1]
+            elif r1 <= 0.12 and r0 >= 0.22:
+                fr_t, nah_t = cells[0], cells[1]
+            else:
+                continue
+            table_hit = True
+            key = (fr_t.lower()[:120], nah_t.lower()[:120])
+            if key not in seen_par:
+                seen_par.add(key)
+                records.append(
+                    DatasetRecord(
+                        doc_group=doc_group,
+                        tier=Tier.PARALLEL_GOLD,
+                        src_lang=LanguageCode.FR,
+                        tgt_lang=LanguageCode.NAH,
+                        src_text=fr_t[:3_500],
+                        tgt_text=nah_t[:3_500],
+                        variant=NahuatlVariant.NCI,
+                        orthography=Orthography.TRADITIONAL,
+                        domain=Domain.HISTORICAL,
+                        source="simeon_1889_chimalpahin_pd",
+                        attribution=SIMEON_1889_CHIMALPAHIN_ATTRIBUTION,
+                        license=SpdxLicense.PUBLIC_DOMAIN,
+                        morph_gloss=f"page={tr.page_number}",
+                    )
+                )
+        if table_hit:
+            continue
+
+        # Pass 2: Alternating Nahuatl and French paragraph blocks
+        raw_blocks = [
+            b.strip()
+            for b in re.split(r"\n{2,}", raw)
+            if b.strip() and not b.strip().startswith("#") and not b.strip().isdigit()
+        ]
+        nah_blocks: list[str] = []
+        fr_blocks: list[str] = []
+        for blk in raw_blocks:
+            clean = _clean_chimalpahin_para(blk)
+            if len(clean) < 30:
+                continue
+            fr_r = _fr_ratio(clean)
+            if fr_r >= 0.22:
+                fr_blocks.append(clean)
+            elif fr_r <= 0.12:
+                nah_blocks.append(clean)
+
+        if nah_blocks and fr_blocks:
+            if len(nah_blocks) == len(fr_blocks):
+                pairs = list(zip(fr_blocks, nah_blocks, strict=True))
+            else:
+                pairs = [(" ".join(fr_blocks), " ".join(nah_blocks))]
+            for fr_t, nah_t in pairs:
+                ratio = len(nah_t) / max(1, len(fr_t))
+                if not (0.25 <= ratio <= 3.5):
+                    continue
+                key = (fr_t.lower()[:120], nah_t.lower()[:120])
+                if key not in seen_par:
+                    seen_par.add(key)
+                    records.append(
+                        DatasetRecord(
+                            doc_group=doc_group,
+                            tier=Tier.PARALLEL_GOLD,
+                            src_lang=LanguageCode.FR,
+                            tgt_lang=LanguageCode.NAH,
+                            src_text=fr_t[:3_500],
+                            tgt_text=nah_t[:3_500],
+                            variant=NahuatlVariant.NCI,
+                            orthography=Orthography.TRADITIONAL,
+                            domain=Domain.HISTORICAL,
+                            source="simeon_1889_chimalpahin_pd",
+                            attribution=SIMEON_1889_CHIMALPAHIN_ATTRIBUTION,
+                            license=SpdxLicense.PUBLIC_DOMAIN,
+                            morph_gloss=f"page={tr.page_number}",
+                        )
+                    )
+        elif nah_blocks:
+            merged = " ".join(nah_blocks)[:3_500]
+            low = merged.lower()[:120]
+            if len(merged) >= 50 and low not in seen_mono:
+                seen_mono.add(low)
+                records.append(
+                    DatasetRecord(
+                        doc_group=doc_group,
+                        tier=Tier.CPT_MONO,
+                        src_lang=LanguageCode.NAH,
+                        src_text=merged,
+                        variant=NahuatlVariant.NCI,
+                        orthography=Orthography.TRADITIONAL,
+                        domain=Domain.HISTORICAL,
+                        source="simeon_1889_chimalpahin_pd",
+                        attribution=SIMEON_1889_CHIMALPAHIN_ATTRIBUTION,
+                        license=SpdxLicense.PUBLIC_DOMAIN,
+                        morph_gloss=f"page={tr.page_number}",
+                    )
+                )
+    return records
+
+
+def parse_robelo_toponyms_ocr_traces(
+    traces: list[OcrTraceRecord],
+    *,
+    source: str,
+    attribution: str,
+) -> list[DatasetRecord]:
+    """Parse Robelo's Morelos (1897) & Estado de México (1900) Nahuatl toponym dictionaries."""
+    records: list[DatasetRecord] = []
+    seen: set[tuple[str, str]] = set()
+
+    for tr in sorted(traces, key=lambda t: t.page_number):
+        raw = tr.corrected_markdown or tr.raw_markdown
+        if not raw or raw.strip() == "[blank]":
+            continue
+        for blk in re.split(r"\n{2,}", raw):
+            flat = normalize_text(re.sub(r"\s+", " ", blk)).strip()
+            m = _ROBELO_TOPO_HEAD_RE.match(flat)
+            if not m:
+                continue
+            head = m.group(1).strip(" .,:;")
+            body = m.group(2).replace("*", "").strip()
+            if len(head) < 3 or len(body) < 12 or head.upper() in {"NOTA", "NOTAS", "ADVERTENCIA"}:
+                continue
+            m_sig = _ROBELO_SIGNIFICA_RE.search(body)
+            gloss = m_sig.group(1).strip(" .;") if m_sig else body[:280].strip(" .;")
+            if len(gloss) < 3:
+                continue
+            key = (head.lower(), gloss.lower()[:100])
+            if key in seen:
+                continue
+            seen.add(key)
+            records.append(
+                DatasetRecord(
+                    doc_group=f"{source}:p{tr.page_number:04d}",
+                    tier=Tier.LEXICAL_MORPH,
+                    src_lang=LanguageCode.ES,
+                    tgt_lang=LanguageCode.NAH,
+                    src_text=gloss,
+                    tgt_text=head,
+                    variant=NahuatlVariant.NCI,
+                    orthography=Orthography.TRADITIONAL,
+                    domain=Domain.DICTIONARY,
+                    source=source,
+                    attribution=attribution,
+                    license=SpdxLicense.PUBLIC_DOMAIN,
+                    morph_gloss=body[:260] if m_sig else None,
                 )
             )
     return records
