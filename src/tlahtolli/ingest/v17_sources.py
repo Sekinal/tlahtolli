@@ -1076,3 +1076,8 @@ def parse_unam_temoa_dir(temoa_dir: Path) -> list[DatasetRecord]:
                 )
             )
     return records
+
+
+# Public aliases for downstream v1.7/v1.8 modules
+is_strict_nahuatl = _is_strict_nahuatl
+nah_token_ratio = _nah_token_ratio
