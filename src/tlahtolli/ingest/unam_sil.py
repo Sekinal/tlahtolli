@@ -746,6 +746,26 @@ def parse_brockway_interlinear_ocr_traces(
                     if nxt.startswith("*") and nxt.endswith("*") and len(nxt) > 4:
                         igt = nxt
                 _add(m_inline.group("en"), m_inline.group("nah"), igt, tr.page_number)
+                continue
+            # Pattern 3: Langacker/Sischo single-quoted `'English.'` inline or after 2-line IGT
+            m_quote_inline = re.match(
+                r"^(?P<nah>[a-zA-ZčšáéíóúÁÉÍÓÚ'’\[\]\-]+(?:\s+[a-zA-ZčšáéíóúÁÉÍÓÚ'’\[\]\-]+){1,16})"
+                r"\s+'(?P<en>[^']{6,240})'\s*$",
+                s,
+            )
+            if m_quote_inline:
+                nah_raw = re.sub(r"[\[\]]", "", m_quote_inline.group("nah"))
+                igt = lines[idx + 1].strip() if idx + 1 < len(lines) else None
+                if igt and not ("-" in igt or ":" in igt):
+                    igt = None
+                _add(m_quote_inline.group("en"), nah_raw, igt, tr.page_number)
+                continue
+            if s.startswith("'") and s.endswith("'") and len(s) >= 10 and idx >= 2:
+                prev_gloss = lines[idx - 1].strip()
+                prev_nah = lines[idx - 2].strip()
+                if "-" in prev_nah and ("-" in prev_gloss or ":" in prev_gloss):
+                    nah_raw = re.sub(r"[\[\]]", "", prev_nah)
+                    _add(s[1:-1], nah_raw, prev_gloss, tr.page_number)
     return records
 
 

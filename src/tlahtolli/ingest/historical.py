@@ -44,6 +44,10 @@ ARENAS_1611_ATTRIBUTION = (
     "Pedro de Arenas (1611 / 1728 ed.), Vocabulario manual de las lenguas castellana y mexicana, "
     "Public Domain (Internet Archive vocabulariomanua02aren)."
 )
+ROBELO_1904_ATTRIBUTION = (
+    "Cecilio A. Robelo (1904), Diccionario de aztequismos, "
+    "Public Domain (Internet Archive diccionariodeazt00robeuoft)."
+)
 
 _MOLINA_HEADER_RE = re.compile(
     r"^(?:#+\s*)?[A-ZÇÑ]\s+ANTE\s+[A-Z,\s]+(?:\d+)?\.?$",
@@ -766,6 +770,115 @@ def ingest_wikisource_pd_nahuatl(json_path: Path) -> list[DatasetRecord]:
                         "Public Domain via multilingual Wikisource)."
                     ),
                     license=SpdxLicense.PUBLIC_DOMAIN,
+                )
+            )
+    return records
+
+
+_ROBELO_ENTRY_RE = re.compile(
+    r"^\*\*([A-Za-zÁÉÍÓÚÑáéíóúñüÇç'\-\s]{2,48})\*\*\s*(?:[\.…·\s]{2,}|[:—–-])\s*(.+)$"
+)
+_ROBELO_TOPONYM_QUOTE_RE = re.compile(
+    r"^(?P<etym>[^«\"“]{4,260}?):\s*[«\"“](?P<gloss>[^»\"”]{3,220})[»\"”]"
+)
+_ROBELO_FOOTNOTE_REF_RE = re.compile(r"\(\s*\d+\s*\)\.?\s*$")
+
+
+def _split_leading_balanced_parens(text: str) -> tuple[str, str] | None:
+    """Split a leading ``(etymology (V.))`` prefix handling nested parentheses."""
+    if not text.startswith("("):
+        return None
+    depth = 0
+    for idx, ch in enumerate(text):
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                inner = text[1:idx]
+                after = text[idx + 1 :].lstrip(" .")
+                return inner, after
+        if idx > 420:
+            break
+    return None
+
+
+def parse_robelo_1904_ocr_traces(traces: list[OcrTraceRecord]) -> list[DatasetRecord]:
+    """Parse Cecilio A. Robelo (1904) *Diccionario de aztequismos* VLM OCR traces.
+
+    Extracts both main aztequismo entries (with Nahuatl morphological etymologies and Spanish
+    definitions) and Nahuatl toponym decompositions (`NOMBRES GEOGRAFICOS`) into Public-Domain
+    Tier B `LEXICAL_MORPH` (`ES -> nci`) records.
+    """
+    records: list[DatasetRecord] = []
+    seen: set[tuple[str, str]] = set()
+
+    for tr in sorted(traces, key=lambda t: t.page_number):
+        raw = tr.corrected_markdown or tr.raw_markdown
+        if not raw or raw.strip() == "[blank]":
+            continue
+        blocks = [b.strip() for b in re.split(r"\n{2,}", raw) if b.strip()]
+        for blk in blocks:
+            flat = normalize_text(re.sub(r"\s+", " ", blk)).strip()
+            m = _ROBELO_ENTRY_RE.match(flat)
+            if not m:
+                continue
+            head = m.group(1).strip(" .,:;")
+            rest = m.group(2).strip()
+            if (
+                len(head) < 2
+                or len(rest) < 6
+                or head.upper() in {"EJERCICIOS", "NOTAS", "APENDICE"}
+            ):
+                continue
+
+            morph_gloss: str | None = None
+            spanish_def = rest
+
+            split_p = _split_leading_balanced_parens(rest)
+            if split_p is not None:
+                etym = split_p[0].replace("*", "").strip(" .;")
+                after = split_p[1].replace("*", "").strip()
+                morph_gloss = etym[:300]
+                if len(after) >= 6:
+                    spanish_def = after
+                else:
+                    q = re.search(r"[«\"“]([^»\"”]{3,200})[»\"”]", etym)
+                    spanish_def = q.group(1).strip() if q else etym
+            else:
+                m_topo = _ROBELO_TOPONYM_QUOTE_RE.match(rest)
+                if m_topo:
+                    morph_gloss = m_topo.group("etym").replace("*", "").strip(" .;")[:300]
+                    spanish_def = m_topo.group("gloss").replace("*", "").strip(" .;")
+                else:
+                    spanish_def = rest.replace("*", "").strip()
+
+            spanish_def = _ROBELO_FOOTNOTE_REF_RE.sub("", spanish_def).strip(" .;:)")
+            if len(spanish_def) < 3 or len(spanish_def) > 1_200:
+                continue
+            if spanish_def.lower().startswith(("véase ", "v. ", "idem")):
+                continue
+
+            key = (head.lower(), spanish_def.lower()[:120])
+            if key in seen:
+                continue
+            seen.add(key)
+
+            records.append(
+                DatasetRecord(
+                    doc_group=f"robelo_1904_aztequismos:p{tr.page_number:04d}",
+                    tier=Tier.LEXICAL_MORPH,
+                    src_lang=LanguageCode.ES,
+                    tgt_lang=LanguageCode.NAH,
+                    src_text=spanish_def,
+                    tgt_text=head,
+                    variant=NahuatlVariant.NCI,
+                    orthography=Orthography.TRADITIONAL,
+                    domain=Domain.DICTIONARY,
+                    source="robelo_1904_aztequismos_pd",
+                    attribution=ROBELO_1904_ATTRIBUTION,
+                    license=SpdxLicense.PUBLIC_DOMAIN,
+                    morph_gloss=morph_gloss,
                 )
             )
     return records

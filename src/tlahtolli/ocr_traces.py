@@ -291,6 +291,131 @@ def run_codex_page_ocr(
     return trace
 
 
+def run_claude_page_ocr(
+    pdf_path: Path,
+    page_number: int,
+    *,
+    traces_root: Path,
+    source: str,
+    variant: NahuatlVariant,
+    license_spdx: SpdxLicense,
+    attribution: str = "",
+    orthography: Orthography = Orthography.UNKNOWN,
+    dpi: int = 130,
+    image_format: str = "jpeg",
+    model: str = "sonnet",
+    effort: str = "low",
+    timeout_seconds: int = 180,
+    max_retries: int = 1,
+    existing_index: dict[str, OcrTraceRecord] | None = None,
+) -> OcrTraceRecord:
+    """Render a scanned PDF page, OCR it via `claude -p` (Read + JSON schema), and persist trace."""
+    images_dir = traces_root / "images"
+    traces_jsonl = traces_root / "traces.jsonl"
+    image_path, image_sha = render_pdf_page_image(
+        pdf_path, page_number, images_dir, dpi=dpi, image_format=image_format
+    )
+
+    teacher_tag = f"claude-{model}"
+    expected_id = hashlib.sha256(
+        f"{image_sha}|{teacher_tag}|{OCR_PROMPT_VERSION}".encode()
+    ).hexdigest()[:20]
+    if existing_index is not None:
+        cached = existing_index.get(expected_id)
+        if cached is not None:
+            return cached
+    else:
+        for existing in read_ocr_traces(traces_jsonl):
+            if existing.trace_id == expected_id:
+                return existing
+
+    prompt = (
+        f"Read the scanned Nahuatl/bilingual book page image at `{image_path}` using the Read tool "
+        "and transcribe it verbatim into clean Markdown.\n"
+        "STRICT RULES:\n"
+        "1. Preserve exact original Nahuatl spelling, diacritics, macrons (ā ē ī ō), and "
+        "saltillos (h, j, ', Ꞌ).\n"
+        "2. Do NOT modernize, normalize, or translate text.\n"
+        "3. Preserve bilingual column/paragraph boundaries clearly in reading order.\n"
+        "4. Convert colonial long-s (ſ) to modern 's' and set `has_colonial_long_s=true`.\n"
+        "5. Note any damaged or illegible spans in `uncertainty_notes`.\n"
+    )
+    schema_str = orjson.dumps(OCR_OUTPUT_SCHEMA).decode("utf-8")
+
+    data: dict[str, Any] | None = None
+    actual_model = teacher_tag
+    last_err: Exception | None = None
+    for _attempt in range(max_retries + 1):
+        try:
+            proc = subprocess.run(
+                [
+                    "claude",
+                    "-p",
+                    "--model",
+                    model,
+                    "--effort",
+                    effort,
+                    "--no-session-persistence",
+                    "--tools",
+                    "Read",
+                    "--allowedTools",
+                    "Read",
+                    "--add-dir",
+                    str(images_dir),
+                    "--output-format",
+                    "json",
+                    "--json-schema",
+                    schema_str,
+                    prompt,
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=timeout_seconds,
+            )
+            outer = orjson.loads(proc.stdout.encode("utf-8"))
+            structured = outer.get("structured_output")
+            if isinstance(structured, dict) and "markdown_text" in structured:
+                data = structured
+            else:
+                msg = f"Missing structured_output in claude response for p.{page_number}"
+                raise ValueError(msg)
+            model_usage = outer.get("modelUsage")
+            if isinstance(model_usage, dict) and model_usage:
+                actual_model = str(next(iter(model_usage.keys())))
+            break
+        except (subprocess.TimeoutExpired, subprocess.CalledProcessError, ValueError) as exc:
+            last_err = exc
+
+    if data is None:
+        msg = f"Claude OCR failed for {pdf_path.name} p.{page_number}: {last_err}"
+        raise RuntimeError(msg) from last_err
+
+    trace = OcrTraceRecord(
+        trace_id=expected_id,
+        source=source,
+        source_pdf=pdf_path.name,
+        page_number=page_number,
+        dpi=dpi,
+        image_relpath=str(image_path.relative_to(traces_root)),
+        image_sha256=image_sha,
+        teacher_model=actual_model,
+        prompt_version=OCR_PROMPT_VERSION,
+        variant=variant,
+        orthography=orthography,
+        license=license_spdx,
+        attribution=attribution,
+        layout_type=str(data.get("layout_type", "other")),
+        raw_markdown=str(data["markdown_text"]).strip() or "[blank]",
+        has_macrons=bool(data.get("has_macrons", False)),
+        has_saltillo=bool(data.get("has_saltillo", False)),
+        has_colonial_long_s=bool(data.get("has_colonial_long_s", False)),
+        uncertainty_notes=data.get("uncertainty_notes"),
+    )
+    append_ocr_trace(trace, traces_jsonl)
+    return trace
+
+
 def run_codex_multi_pdf_ocr_swarm(
     page_jobs: list[tuple[Path, int]],
     *,
