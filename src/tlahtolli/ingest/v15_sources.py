@@ -1063,10 +1063,11 @@ def parse_mhernandez_huasteca_html(
 
 _KARTTUNEN_ENTRY_RE = re.compile(
     r"^(?:\*\*)?(?P<head>[A-ZĀĒĪŌ][A-ZĀĒĪŌ\-().]{1,42})(?:\*\*)?\s+"
-    r"(?:(?P<pos>(?:vt|vi|vrefl|v|adj|adv|part|pref|suf|pl:|nonact\.|pret:)[^\n/]{0,28})\s+)?"
-    r"(?P<en>[^/\n]{3,220})\s*/\s*(?P<es>[^\n]{3,260})$"
+    r"(?:(?P<pos>\*?(?:vtrefl|vt|vi|vrefl|v|adj|adv|part|pref|suf|pl:|nonact\.|pret:)"
+    r"[^\n/]{0,28}\*?)\s+)?"
+    r"(?P<en>[^/\n]{3,260})\s*/\s*(?P<es>[^\n]{3,320})$"
 )
-_KARTTUNEN_CITE_RE = re.compile(r"\s*[\[(][^)\]]{1,24}[\])]")
+_KARTTUNEN_CITE_RE = re.compile(r"\s*(?:\[[^\]]{1,60}\]|\([A-Z]{1,3}\))")
 _MATIAS_ENTRY_RE = re.compile(
     r"^(?:\*\*)?(?P<head>[A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ,\s'\-]{2,45})(?:\*\*)?\s+(?P<gloss>[A-Za-zÁÉÍÓÚÑáéíóúñ¿¡].{2,220})$"
 )
@@ -1098,7 +1099,9 @@ def parse_karttunen_analytical_ocr_traces(
             lemma = re.sub(r"[.\-()]", "", head_raw).lower()
             pos = (m.group("pos") or "").strip()
             en_gloss = _KARTTUNEN_CITE_RE.sub("", m.group("en")).replace("*", "").strip(" .,;")
-            es_raw = re.split(r"\bSee\b", m.group("es"), maxsplit=1)[0]
+            es_raw = re.split(r"\bSee\b|\.\s+(?:This|In |M |T |Z |C )", m.group("es"), maxsplit=1)[
+                0
+            ]
             es_gloss = _KARTTUNEN_CITE_RE.sub("", es_raw).replace("*", "").strip(" .,;")
             if len(lemma) < 2 or has_ocr_garble(lemma):
                 continue
