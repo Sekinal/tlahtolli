@@ -1067,6 +1067,10 @@ _PD_NUMBERED_PAIR_RE = re.compile(
     r"(?:^|\s)(?:\*\*)?\d{1,4}\.\s*[—–-]\s*(?:\*\*)?([A-Za-zÁÉÍÓÚÜÑáéíóúüñ\s]{2,45}?)\.?\*\*"
     r"\s*\*([A-Za-zÁÉÍÓÚÜÑáéíóúüñĀĒĪŌāēīōìà'’\s-]{2,45}?)\.?\*"
 )
+_PD_PENAFIEL_ENTRY_RE = re.compile(
+    r"\*\*([A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñç'’-]{2,35})\.?\*\*\s*[—–-]\s*"
+    r"([A-Za-zÁÉÍÓÚÑáéíóúñç'’–-]{2,45})\s*[—–-][^\n]+\n+\s*([^\n]{8,420})"
+)
 _PD_ITALIC_GLOSS_RE = re.compile(
     r"(?<!\*)\*([A-Za-zÁÉÍÓÚÜÑáéíóúüñĀĒĪŌāēīōìà'’-]{3,35})\*(?!\*)"
     r"(?:,\s*|\s+)([a-záéíóúüñ][a-záéíóúüñA-ZÁÉÍÓÚÑ\s,;/()-]{2,60}?)(?=[.;:!\n]|—|$)"
@@ -1176,6 +1180,38 @@ def parse_pd_bilingual_ocr_traces(
             es_term = m_num.group(1).strip()
             nah_term = m_num.group(2).strip()
             _add_lex(nah_term, es_term, trace.page_number)
+
+        # Pass 1A2: Peñafiel 1885 toponym entries (**Xalac.**—Xal-a-c.—*Xalac.*\nEtymology...)
+        for m_pen in _PD_PENAFIEL_ENTRY_RE.finditer(text):
+            toponym = normalize_text(m_pen.group(1).strip(" .,:;"))
+            morph = normalize_text(m_pen.group(2).strip(" .,:;").replace("–", "-"))
+            defn = normalize_text(re.sub(r"[*_`]", "", m_pen.group(3)).strip())
+            if (
+                len(toponym) >= 3
+                and len(defn) >= 8
+                and not has_ocr_garble(toponym)
+                and not has_ocr_garble(defn)
+            ):
+                key = (toponym.lower(), defn.lower())
+                if key not in seen_lex:
+                    seen_lex.add(key)
+                    records.append(
+                        DatasetRecord(
+                            doc_group=f"{source}_p{trace.page_number // 10}",
+                            tier=Tier.LEXICAL_MORPH,
+                            src_lang=LanguageCode.NAH,
+                            tgt_lang=tgt_lang,
+                            src_text=toponym,
+                            tgt_text=defn,
+                            variant=variant,
+                            orthography=orthography,
+                            domain=domain,
+                            source=source,
+                            license=license_spdx,
+                            attribution=attribution,
+                            morph_gloss=morph if "-" in morph else None,
+                        )
+                    )
 
         # Pass 1B: Inline italic Nahuatl glosses (e.g. "*Nemi*, vivir", "*cualli* bueno")
         for m_it in _PD_ITALIC_GLOSS_RE.finditer(text):
