@@ -1291,3 +1291,67 @@ def parse_pd_bilingual_ocr_traces(
                 )
             )
     return records
+
+
+_RINCON_ENTRY_RE = re.compile(
+    r"^\s*¶?\s*([A-Za-zÁÉÍÓÚáéíóúñç'’-]{2,32})"
+    r"(?:\s*[.,]\s*(?:vel\s+[a-z]+\s*)?(?:ni[ct]l?a?|nino|nimo|ni|no|mo|te|tla))?"
+    r"\s*[.,:]\s*([A-Za-zÁÉÍÓÚáéíóúñ][^|\n]{2,110})$"
+)
+
+
+def parse_rincon_1595_vocab_ocr_traces(
+    traces_jsonl: Path,
+    *,
+    min_page: int = 175,
+) -> list[DatasetRecord]:
+    """Parse the 1595 Antonio del Rincón *Vocabulario Breve* appendix (pages >= 175)."""
+    if not traces_jsonl.exists():
+        return []
+    attribution = (
+        "Padre Antonio del Rincón (1595), Arte mexicana — Vocabulario Breve, "
+        "Public Domain (Archive.org artemexicana00rinc)."
+    )
+    records: list[DatasetRecord] = []
+    seen: set[tuple[str, str]] = set()
+    for raw_line in traces_jsonl.read_text(encoding="utf-8", errors="replace").splitlines():
+        if not raw_line.strip():
+            continue
+        trace = OcrTraceRecord.model_validate_json(raw_line)
+        if trace.page_number < min_page:
+            continue
+        text = trace.corrected_markdown or trace.raw_markdown or ""
+        for ln in text.splitlines():
+            clean = re.sub(r"[*_`#]", "", ln).strip()
+            if not clean or clean.startswith("[…]") or len(clean) < 5:
+                continue
+            m = _RINCON_ENTRY_RE.match(clean)
+            if not m:
+                continue
+            nah = normalize_text(m.group(1).strip(" .,:;¶"))
+            es = normalize_text(m.group(2).strip(" .,:;"))
+            if len(nah) < 2 or len(es) < 2 or has_ocr_garble(nah) or has_ocr_garble(es):
+                continue
+            if re.fullmatch(r"[A-Z],?\s*\d+", clean):
+                continue
+            key = (nah.lower(), es.lower())
+            if key in seen:
+                continue
+            seen.add(key)
+            records.append(
+                DatasetRecord(
+                    doc_group=f"rincon_1595_vocab_p{trace.page_number // 5}",
+                    tier=Tier.LEXICAL_MORPH,
+                    src_lang=LanguageCode.NAH,
+                    tgt_lang=LanguageCode.ES,
+                    src_text=nah,
+                    tgt_text=es,
+                    variant=NahuatlVariant.NCI,
+                    orthography=Orthography.TRADITIONAL,
+                    domain=Domain.DICTIONARY,
+                    source="rincon_1595_vocabulario_pd",
+                    license=SpdxLicense.PUBLIC_DOMAIN,
+                    attribution=attribution,
+                )
+            )
+    return records

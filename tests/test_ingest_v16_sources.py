@@ -17,6 +17,7 @@ from tlahtolli.ingest.v16_sources import (
     parse_nahwiktionary_xml_bz2,
     parse_ond_oregon_jsonl,
     parse_pd_bilingual_ocr_traces,
+    parse_rincon_1595_vocab_ocr_traces,
     parse_tlaxcalteca_csv,
 )
 from tlahtolli.ocr_traces import OcrTraceRecord
@@ -267,3 +268,28 @@ def test_parse_pd_bilingual_ocr_traces(tmp_path: Path) -> None:
     assert sum(1 for r in out if r.tier == Tier.LEXICAL_MORPH) == 2
     assert sum(1 for r in out if r.tier == Tier.CPT_MONO) == 1
     assert all(r.license == SpdxLicense.PUBLIC_DOMAIN for r in out)
+
+
+def test_parse_rincon_1595_vocab_ocr_traces(tmp_path: Path) -> None:
+    p = tmp_path / "rincon.jsonl"
+    rec = OcrTraceRecord(
+        source="rincon_1595_arte_mexicana_pd",
+        source_pdf="rincon.pdf",
+        page_number=189,
+        dpi=130,
+        image_relpath="pages/p189.jpg",
+        image_sha256="1" * 64,
+        teacher_model="gpt-6.2-sol",
+        raw_markdown="mictia,nic.matar.\nmiquiztli.muerte.\n¶Nacatl.carne.\n",
+        variant=NahuatlVariant.NCI,
+        orthography=Orthography.TRADITIONAL,
+        license=SpdxLicense.PUBLIC_DOMAIN,
+        attribution="Rincón 1595",
+    )
+    p.write_text(rec.model_dump_json() + "\n", encoding="utf-8")
+    out = parse_rincon_1595_vocab_ocr_traces(p)
+    assert len(out) == 3
+    assert out[0].src_text == "mictia"
+    assert out[0].tgt_text == "matar"
+    assert out[2].src_text == "Nacatl"
+    assert out[2].tgt_text == "carne"
