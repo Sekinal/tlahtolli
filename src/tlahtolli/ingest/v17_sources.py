@@ -549,7 +549,10 @@ def parse_colonial_prose_pd_ocr_traces(
     for raw_line in traces_jsonl.read_text(encoding="utf-8", errors="replace").splitlines():
         if not raw_line.strip():
             continue
-        trace = OcrTraceRecord.model_validate_json(raw_line)
+        try:
+            trace = OcrTraceRecord.model_validate_json(raw_line)
+        except ValueError:
+            continue
         text = trace.corrected_markdown or trace.raw_markdown or ""
         if not text.strip():
             continue
@@ -1115,7 +1118,10 @@ def parse_trilingual_table_pd_ocr_traces(
     for raw_line in traces_jsonl.read_text(encoding="utf-8", errors="replace").splitlines():
         if not raw_line.strip():
             continue
-        trace = OcrTraceRecord.model_validate_json(raw_line)
+        try:
+            trace = OcrTraceRecord.model_validate_json(raw_line)
+        except ValueError:
+            continue
         text = trace.corrected_markdown or trace.raw_markdown or ""
         for ln in text.splitlines():
             st = ln.strip()
