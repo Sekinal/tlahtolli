@@ -133,7 +133,8 @@ def test_parse_living_dictionaries_and_ebible_usfm(tmp_path: Path) -> None:
     with zipfile.ZipFile(spa_zip, "w") as zf:
         zf.writestr(
             "46-MATspa.usfm",
-            "\\id MAT\n\\c 1\n\\p\n\\v 1 Libro de la genealogía de Jesucristo.\n",
+            '\\id MAT\n\\c 1\n\\p\n\\v 1 \\w Libro|strong="G976"\\w* '
+            "de la genealogía de Jesucristo.\n",
         )
     precs = parse_ebible_usfm_parallel(
         nah_zip, spa_zip, variant=NahuatlVariant.NHX, source_name="ebible_nhx"
@@ -142,6 +143,8 @@ def test_parse_living_dictionaries_and_ebible_usfm(tmp_path: Path) -> None:
     assert precs[0].tier == Tier.PARALLEL_GOLD
     assert precs[0].tgt_lang == LanguageCode.ES
     assert "nota" not in precs[0].src_text
+    assert precs[0].tgt_text is not None
+    assert "strong=" not in precs[0].tgt_text
 
 
 def test_parse_mdc_tetelancingo_and_cv27(tmp_path: Path) -> None:

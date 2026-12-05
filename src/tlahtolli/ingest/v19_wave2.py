@@ -60,7 +60,8 @@ _WIKI_MAGIC_RE = re.compile(r"__[A-Z]+__|type=create|bgcolor=|preload=", re.I)
 
 # USFM cleanup patterns
 _USFM_FOOTNOTE_RE = re.compile(r"\\[fx]\s+.*?\\[fx]\*", re.S)
-_USFM_INLINE_TAG_RE = re.compile(r"\\[a-z0-9+]+\*?")
+_USFM_ATTR_RE = re.compile(r"\|[a-z0-9_-]+=\"[^\"]*\"", re.I)
+_USFM_INLINE_TAG_RE = re.compile(r"\\\+?[a-z0-9+]+\*?")
 _USFM_BOOK_ID_RE = re.compile(r"^\\id\s+([A-Z0-9]{3})\b", re.M)
 _USFM_CHAPTER_RE = re.compile(r"\\c\s+(\d+)")
 _USFM_VERSE_RE = re.compile(r"\\v\s+(\d+(?:-\d+)?)\s+(.*?)(?=(?:\\v\s+\d|\\c\s+\d|\Z))", re.S)
@@ -245,6 +246,7 @@ def parse_pipil_wikipedia_parquet(parquet_path: Path) -> list[DatasetRecord]:
         raw = str(row.get("text") or "").strip()
         if not raw or _WIKI_MAGIC_RE.search(raw):
             continue
+        raw = re.sub(r"={2,5}\s*([^=\n]+?)\s*={2,5}", r"\1. ", raw)
         text = normalize_text(_WS_RE.sub(" ", raw).strip())
         if len(text.split()) < 12 or has_ocr_garble(text):
             continue
@@ -421,6 +423,7 @@ def _extract_usfm_verses(zip_path: Path) -> dict[tuple[str, int, str], str]:
                     # Cut off section headings (\s1, \s2, \r, \ms) that belong to next section
                     v_raw = re.split(r"\\(?:s\d?|ms\d?|mr|r|d)\b", v_raw, maxsplit=1)[0]
                     v_raw = _USFM_FOOTNOTE_RE.sub(" ", v_raw)
+                    v_raw = _USFM_ATTR_RE.sub("", v_raw)
                     v_raw = _USFM_INLINE_TAG_RE.sub(" ", v_raw)
                     cleaned = normalize_text(_WS_RE.sub(" ", v_raw).strip())
                     if cleaned and not has_ocr_garble(cleaned):
