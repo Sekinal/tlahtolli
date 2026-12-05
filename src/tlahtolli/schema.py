@@ -59,6 +59,7 @@ class NahuatlVariant(StrEnum):
     NAZ = "naz"  # Coatepec Nahuatl
     AZD = "azd"  # Eastern Durango Nahuatl
     AZN = "azn"  # Western Durango Nahuatl
+    PPL = "ppl"  # Pipil / Nawat (El Salvador, sister Nahuan language)
     UNKNOWN = "unknown"
 
 
