@@ -772,3 +772,210 @@ def parse_biondelli_1858_evangeliarium_traces(
                     )
 
     return records
+
+
+_BOAS_INFORMANT_TAIL_RE = re.compile(r"(?:\s+(?:A|Ep|F|Fr|Jo|M|Mr|P|S|I|II))+\s*$")
+_BOAS_LINE_RE = re.compile(
+    r"^\s*\*([^*\n]{2,140})\*\s+(?:\([^)\n]{2,60}\)\s+)?([A-Za-zÀ-ÖØ-öø-ÿ¡¿\"'][^*\n]{2,160})$"
+)
+
+
+def parse_avila_1717_platicas_traces(
+    traces_path: Path,
+    *,
+    source: str = "avila_1717_arte_platicas_nci_pd",
+    attribution: str = (
+        "Fray Francisco de Ávila (1717), Arte de la lengua mexicana y breves pláticas, "
+        "Public Domain."
+    ),
+) -> list[DatasetRecord]:
+    """Parse Ávila (1717) *Arte y breves pláticas* traces.
+
+    Joins line-by-line ``| Español | Nahuatl |`` Plática pages into coherent page-level
+    ``PARALLEL_GOLD`` ``nci <-> ES`` pairs, and delegates grammar pages to
+    ``parse_colonial_pd_traces(..., layout="sermon_or_grammar")``.
+    """
+    traces = _load_sorted_traces(traces_path)
+    if not traces:
+        return []
+
+    records: list[DatasetRecord] = []
+    seen: set[tuple[str, str]] = set()
+    grammar_pages: set[int] = set()
+
+    for tr in traces:
+        raw = (tr.corrected_markdown or tr.raw_markdown or "").strip()
+        if not raw or raw == "[blank]":
+            continue
+        es_rows: list[str] = []
+        nah_rows: list[str] = []
+        is_platica_table = False
+        for ln in raw.splitlines():
+            st = ln.strip()
+            if not (st.startswith("|") and st.endswith("|") and st.count("|") >= 3):
+                continue
+            cells = [_clean_colonial_text(c) for c in st.strip("|").split("|")]
+            if len(cells) < 2 or all(set(c) <= set("-: ") for c in cells):
+                continue
+            c0, c1 = cells[0], cells[1]
+            if c0.lower() in {"español", "espanol", "castellano"} and c1.lower() in {
+                "nahuatl",
+                "náhuatl",
+                "mexicano",
+            }:
+                is_platica_table = True
+                continue
+            if c0.lower() in {"nahuatl", "náhuatl", "mexicano"} and c1.lower() in {
+                "español",
+                "espanol",
+                "castellano",
+            }:
+                is_platica_table = True
+                continue
+            if not c0 or not c1:
+                continue
+            if len(cells) == 2:
+                es_rows.append(c0)
+                nah_rows.append(c1)
+
+        if is_platica_table and len(es_rows) >= 5 and len(nah_rows) >= 5:
+            j0 = _WS_RE.sub(" ", " ".join(es_rows)).strip()
+            j1 = _WS_RE.sub(" ", " ".join(nah_rows)).strip()
+            # Ensure Nahuatl is src and Spanish is tgt regardless of column order
+            if _nah_token_ratio(j0) > _nah_token_ratio(j1):
+                nah_txt, es_txt = j0, j1
+            else:
+                nah_txt, es_txt = j1, j0
+            if (
+                not has_ocr_garble(nah_txt)
+                and not has_ocr_garble(es_txt)
+                and _nah_token_ratio(nah_txt) >= 0.22
+                and _stopword_ratio(nah_txt, _COLONIAL_ES_STOPWORDS) <= 0.18
+                and _sane_parallel_ratio(nah_txt, es_txt)
+            ):
+                key = (nah_txt.lower(), es_txt.lower())
+                if key not in seen:
+                    seen.add(key)
+                    records.append(
+                        DatasetRecord(
+                            doc_group=f"{source}_platica_p{tr.page_number // 5}",
+                            tier=Tier.PARALLEL_GOLD,
+                            src_lang=LanguageCode.NAH,
+                            tgt_lang=LanguageCode.ES,
+                            src_text=nah_txt,
+                            tgt_text=es_txt,
+                            variant=NahuatlVariant.NCI,
+                            orthography=Orthography.TRADITIONAL,
+                            domain=Domain.RELIGIOUS,
+                            source=source,
+                            license=SpdxLicense.PUBLIC_DOMAIN,
+                            attribution=attribution,
+                        )
+                    )
+                continue
+        grammar_pages.add(tr.page_number)
+
+    # Also extract inline grammar glosses and prose from non-plática pages
+    for rec in parse_colonial_pd_traces(
+        traces_path,
+        source=source,
+        attribution=attribution,
+        layout="sermon_or_grammar",
+        domain=Domain.DICTIONARY,
+    ):
+        if rec.tier == Tier.LEXICAL_MORPH or rec.tier == Tier.CPT_MONO:
+            k = (rec.src_text.lower(), (rec.tgt_text or "").lower())
+            if k not in seen and len(rec.src_text.split()) >= 1:
+                seen.add(k)
+                records.append(rec)
+    return records
+
+
+def parse_boas_1917_pochutla_traces(
+    traces_path: Path,
+    *,
+    source: str = "boas_1917_pochutla_nah_pd",
+    attribution: str = (
+        "Franz Boas (1917), El Dialecto Mexicano de Pochutla, Oaxaca (IJAL Vol. 1, No. 1), "
+        "Public Domain."
+    ),
+) -> list[DatasetRecord]:
+    """Parse Franz Boas (1917) *El Dialecto Mexicano de Pochutla, Oaxaca* VLM OCR traces.
+
+    Extracts Pochutec Nahuan ↔ Spanish lexical items, verb paradigms (2-col and 4-col tables),
+    and full parallel example sentences with field informant abbreviations stripped.
+    """
+    traces = _load_sorted_traces(traces_path)
+    if not traces:
+        return []
+
+    records: list[DatasetRecord] = []
+    seen: set[tuple[str, str]] = set()
+
+    def _add_pair(poch_raw: str, es_raw: str, page_num: int) -> None:
+        poch = _clean_colonial_text(poch_raw).strip(" .,;:()")
+        es = _BOAS_INFORMANT_TAIL_RE.sub("", _clean_colonial_text(es_raw)).strip(" .,;:")
+        # Strip inline parenthetical comparative Mexicano citations like '(mex. tzapotl)'
+        es = re.sub(r"^\(mex\.[^)]+\)\s*", "", es, flags=re.I).strip(" .,;:")
+        if len(poch) < 2 or len(es) < 2:
+            return
+        if has_ocr_garble(poch) or has_ocr_garble(es):
+            return
+        if poch.lower() in {"mexicano", "pochutla", "español", "espanol", "verbo", "nombre"}:
+            return
+        if es.lower() in {"mexicano", "pochutla", "imp.", "p.", "f.", "pret.", "fut."}:
+            return
+        if re.match(r"^(?:imp\.|p\.|f\.|pret\.|fut\.|pres\.|sing\.|pl\.)", es, re.I):
+            return
+        if _stopword_ratio(poch, _COLONIAL_ES_STOPWORDS) > 0.20:
+            return
+        key = (poch.lower(), es.lower())
+        if key in seen:
+            return
+        seen.add(key)
+        tier = (
+            Tier.PARALLEL_GOLD
+            if len(poch.split()) >= 3 and len(es.split()) >= 3
+            else Tier.LEXICAL_MORPH
+        )
+        records.append(
+            DatasetRecord(
+                doc_group=f"{source}_p{page_num // 5}",
+                tier=tier,
+                src_lang=LanguageCode.NAH,
+                tgt_lang=LanguageCode.ES,
+                src_text=poch,
+                tgt_text=es,
+                variant=NahuatlVariant.UNKNOWN,
+                orthography=Orthography.TRADITIONAL,
+                domain=Domain.DICTIONARY if tier == Tier.LEXICAL_MORPH else Domain.CONVERSATIONAL,
+                source=source,
+                license=SpdxLicense.PUBLIC_DOMAIN,
+                attribution=attribution,
+            )
+        )
+
+    for tr in traces:
+        raw = (tr.corrected_markdown or tr.raw_markdown or "").strip()
+        if not raw or raw == "[blank]":
+            continue
+        for ln in raw.splitlines():
+            st = ln.strip()
+            if not st or st.startswith("<!--") or "INTERNATIONAL JOURNAL" in st.upper():
+                continue
+            # 2-column or 4-column verb paradigm tables: | *poch* | es | *poch2* | es2 |
+            if st.startswith("|") and st.endswith("|") and st.count("|") >= 3:
+                raw_cells = [c.strip() for c in st.strip("|").split("|")]
+                if all(set(c) <= set("-: ") for c in raw_cells):
+                    continue
+                for i in range(0, len(raw_cells) - 1, 2):
+                    c_left, c_right = raw_cells[i], raw_cells[i + 1]
+                    if "*" in c_left and "*" not in c_right:
+                        _add_pair(c_left, c_right, tr.page_number)
+                continue
+            # Dictionary / example sentence lines: *pochutec* spanish S
+            m = _BOAS_LINE_RE.match(st)
+            if m:
+                _add_pair(m.group(1), m.group(2), tr.page_number)
+
+    return records

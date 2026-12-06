@@ -5,7 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 
 from tlahtolli.ingest.v20_pd_colonial import (
+    parse_avila_1717_platicas_traces,
     parse_biondelli_1858_evangeliarium_traces,
+    parse_boas_1917_pochutla_traces,
     parse_colonial_pd_traces,
 )
 from tlahtolli.ocr_traces import OcrTraceRecord
@@ -170,3 +172,45 @@ def test_parse_biondelli_1858_evangeliarium_aligns_nci_and_latin(tmp_path: Path)
     assert recs[0].license == SpdxLicense.PUBLIC_DOMAIN
     assert "teotlamatiliztli" in recs[0].src_text
     assert "Beatus ille" in (recs[0].tgt_text or "")
+
+
+def test_parse_avila_1717_platicas_joins_line_by_line_table(tmp_path: Path) -> None:
+    traces_p = tmp_path / "avila.jsonl"
+    md = (
+        "| Español | Nahuatl |\n"
+        "|---|---|\n"
+        "| à nadie | Ayac quixneztiz |\n"
+        "| antes si | Ocachi |\n"
+        "| tiene obligacion | Yuquiuh |\n"
+        "| de callar | Quimixpachilhuiz |\n"
+        "| las culpas, | Intlapilchihualli, |\n"
+        "| y morir | Manelmiqiz |\n"
+    )
+    _write_traces(traces_p, [(92, md)])
+
+    recs = parse_avila_1717_platicas_traces(traces_p)
+    assert any(
+        r.tier == Tier.PARALLEL_GOLD
+        and "Ayac quixneztiz" in r.src_text
+        and "tiene obligacion" in (r.tgt_text or "")
+        for r in recs
+    )
+
+
+def test_parse_boas_1917_pochutla_extracts_sentences_and_tables(tmp_path: Path) -> None:
+    traces_p = tmp_path / "boas.jsonl"
+    md = (
+        "18 INTERNATIONAL JOURNAL OF AMERICAN LINGUISTICS VOL. I\n\n"
+        "| *namocti'* | casarse | *tinamocti'* | te casas |\n"
+        "*nui' nig'to'z ce tzoct* voy a tejer un paño S\n"
+        "*tzepo't* (mex. *tzapotl*) zapote M Mr S\n"
+    )
+    _write_traces(traces_p, [(20, md)])
+
+    recs = parse_boas_1917_pochutla_traces(traces_p)
+    by_src = {r.src_text: r for r in recs}
+    assert by_src["namocti'"].tgt_text == "casarse"
+    assert by_src["tinamocti'"].tgt_text == "te casas"
+    assert by_src["nui' nig'to'z ce tzoct"].tier == Tier.PARALLEL_GOLD
+    assert by_src["nui' nig'to'z ce tzoct"].tgt_text == "voy a tejer un paño"
+    assert by_src["tzepo't"].tgt_text == "zapote"
