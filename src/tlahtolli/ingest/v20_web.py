@@ -548,8 +548,17 @@ def parse_jw_5dialects_dir(
                 if "%%" in raw_nah:
                     continue
                 nah = normalize_text(_WS_RE.sub(" ", raw_nah).strip())
+                # Isthmus-Cosoleacaque (nhk) is a Gulf t-dialect (using t/iga/wan/underbar vowels
+                # instead of Central tl/hu/qu markers), so relax tl-density while still strictly
+                # rejecting Spanish/English fallback paragraphs.
+                min_dens = 0.04 if code == "nhk" else 0.22
+                max_es = 0.22 if code == "nhk" else 0.16
                 if not _is_strict_nahuatl(
-                    nah, min_words=5, min_nah_density=0.22, max_es_ratio=0.16, max_en_ratio=0.12
+                    nah,
+                    min_words=5,
+                    min_nah_density=min_dens,
+                    max_es_ratio=max_es,
+                    max_en_ratio=0.12,
                 ):
                     continue
                 raw_es = es_pids.get(pid, "")
